@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { siteDateFormatter } from './dates.js';
+import { trackPublicPage } from './analytics.js';
 
 const sections = {
   articles: { name: '文章', title: '文章手记', fields: ['type', 'keyword', 'categoryId', 'tag'], mark: 'book' },
@@ -281,6 +282,7 @@ async function list(view, section, url, settings, signal) {
     view.append(statusPanel('暂无公开' + name, null, link('回到首页', '/', 'cat-button'), sections[section].mark));
   }
   if (last > 1 && page <= last) view.append(pager(section, params, page, last));
+  trackPublicPage(signal);
 }
 
 function action(label, raw, localAllowed = false) {
@@ -298,18 +300,22 @@ function action(label, raw, localAllowed = false) {
   } catch { return null; }
 }
 
-let markdown;
-async function detail(view, section, slug, about, settings, signal) {
-  const [item, { default: MarkdownIt }] = await Promise.all([
+async function detail(view, section, slug, about, settings, signal, navigate) {
+  const [item, { renderArticleMarkdown }] = await Promise.all([
     api('/' + section + '/' + encodeURIComponent(slug), { signal }),
-    import('./vendor/markdown-it/markdown-it.mjs')
+    import('./article-markdown.js')
   ]);
   if (signal?.aborted) return;
-  markdown ??= new MarkdownIt({ html: false, linkify: false, typographer: false });
   const article = node('article', 'cat-letter');
   const header = node('header', 'cat-letter-head');
   header.append(crumb(about ? '关于我' : itemTitle(item), about ? null : section), node('h1', '', itemTitle(item)));
   const meta = itemMeta(item, formatFor(settings));
+  const articleStats = section === 'articles' && item.articleType !== 'PAGE' ? node('span', 'cat-readership') : null;
+  if (articleStats) {
+    articleStats.hidden = true;
+    articleStats.title = '阅读量按浏览器在 30 分钟内去重；本文在线为最近 90 秒的活跃访客';
+    meta.append(articleStats);
+  }
   if (item.contentDate) {
     const date = node('time', '', '记录于 ' + item.contentDate);
     date.dateTime = item.contentDate;
@@ -323,17 +329,22 @@ async function detail(view, section, slug, about, settings, signal) {
   const cover = media(item, section === 'tools' ? 'cat-tool-icon' : 'cat-cover');
   if (cover) article.append(cover);
   const body = node('div', 'cat-markdown');
-  body.innerHTML = markdown.render(item.bodyMarkdown || item.description || '');
+  body.innerHTML = renderArticleMarkdown(item.bodyMarkdown || item.description || '', section === 'articles');
   article.append(body);
   const actions = node('div', 'cat-actions');
   const buttons = [action('查看源码', item.repositoryUrl), action('打开演示', item.demoUrl), action('进入工具', item.entryUrl, true)];
   for (const a of buttons) if (a) actions.append(a);
   if (actions.childElementCount) article.append(actions);
   view.replaceChildren(article);
+  trackPublicPage(signal, articleStats ? { slug: item.slug, articleStats } : undefined);
   document.title = itemTitle(item) + (settings?.site_name ? ' · ' + settings.site_name : '');
+  if (section === 'articles') {
+    const { renderDiscussion } = await import('./discussion.js');
+    if (!signal.aborted) await renderDiscussion(view, item, signal, navigate);
+  }
 }
 
-export async function renderCatalog(root, { url, settings, signal }) {
+export async function renderCatalog(root, { url, settings, signal, navigate }) {
   const pathname = url.pathname.replace(/\/+$/, '');
   const about = pathname === '/about';
   const match = pathname.match(/^\/(articles|projects)(?:\/([^/]+))?$|^\/(tools)$|^\/catalog\/(tools)\/([^/]+)$/);
@@ -353,7 +364,7 @@ export async function renderCatalog(root, { url, settings, signal }) {
   if (!slug) view.append(banner(section, settings));
   view.append(loading);
   try {
-    if (slug) await detail(view, section, decodeURIComponent(slug), about, settings, signal);
+    if (slug) await detail(view, section, decodeURIComponent(slug), about, settings, signal, navigate);
     else await list(view, section, url, settings, signal);
   } catch (error) {
     if (!signal?.aborted) view.replaceChildren(crumb(label), errorPanel(error, section));

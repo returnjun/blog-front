@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { approvePublicArticleMedia, uploadArticleImage } from '../public/studio-article-media.js';
+import { approvePublicArticleMedia, uploadArticleBodyMedia, uploadArticleImage } from '../public/studio-article-media.js';
 
 const signal = new AbortController().signal;
 
@@ -39,4 +39,12 @@ test('拒绝不受支持的 MIME，MIME 缺失时检查文件扩展名', async (
   const unknown = file(['opaque'], 'image.dat');
   await assert.rejects(uploadArticleImage(fetch, signal, unsupported), /请选择 JPG/);
   await assert.rejects(uploadArticleImage(fetch, signal, unknown), /请选择 JPG/);
+});
+
+test('正文视频和文章封面采用不同的文件格式限制', async () => {
+  const movie = file(['video'], 'demo.mp4', 'video/mp4');
+  const unsupported = file(['video'], 'demo.webm', 'video/webm');
+  await assert.rejects(uploadArticleImage(fetch, signal, movie), /请选择 JPG/);
+  await assert.rejects(uploadArticleBodyMedia(fetch, signal, unsupported), /MP4 视频/);
+  await assert.rejects(uploadArticleBodyMedia(fetch, signal, file([], 'empty.mp4')), /有内容的图片或视频/);
 });

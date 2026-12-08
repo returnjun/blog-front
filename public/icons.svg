@@ -18,4 +18,5 @@
   <symbol id="pen" viewBox="0 0 24 24"><path d="m4 20 4.5-1 12-12a2.6 2.6 0 00-3.5-3.5l-12 12zM14.5 6l3.5 3.5"/></symbol>
   <symbol id="plane" viewBox="0 0 24 24"><path d="m2.5 10.2 19-6.7-6.2 17-4.6-6.1-4.2 2 .8-4zM10.7 14.4l6.4-6.5"/></symbol>
   <symbol id="settings" viewBox="0 0 24 24"><path d="M4 6h5m5 0h6M4 12h10m4 0h2M4 18h3m5 0h8"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5H5l.9-3.5A8.5 8.5 0 1 1 20.5 11.5Z"/></symbol>
 </svg>

@@ -216,6 +216,9 @@
 .cat-markdown h2 { font-size: 1.5em; }
 .cat-markdown blockquote { border-left: 4px solid #8aa58d; margin-inline: 0; padding: 1px 1em; background: var(--tint); color: var(--cat-quiet); }
 .cat-markdown img { display: inline-block; max-width: 100%; height: auto; border-radius: 6px; }
+.cat-markdown .article-media { margin: 1.25em 0; }
+.cat-markdown .article-media :is(img, video) { display: block; max-width: 100%; height: auto; border-radius: 6px; }
+.cat-markdown .article-media figcaption { margin-top: .35em; color: var(--cat-quiet); font-size: .9em; overflow-wrap: anywhere; }
 .cat-markdown pre { padding: 15px 18px; overflow-x: auto; border-radius: 10px; background: #2e4237; color: #f3f5eb; }
 [data-season="snow"] .cat-markdown pre { background: #263e52; color: #edf5fb; }
 .cat-markdown :not(pre) > code { background: var(--tint); color: var(--cat-ink); padding: .13em .3em; border-radius: 4px; }

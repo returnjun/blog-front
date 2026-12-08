@@ -1,10 +1,11 @@
 import { api } from './api.js';
 import { siteDateFormatter } from './dates.js';
+import { trackPublicPage } from './analytics.js';
 
 const main = document.querySelector('#main');
 const dialog = document.querySelector('#search-dialog');
 const searchInput = document.querySelector('#search-keyword');
-const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about)?\/?$/;
+const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about|reader)?\/?$/;
 const typeNames = { TECH: '技术', LIFE: '生活', DIARY: '日记', PAGE: '独立页面' };
 let currentPage;
 let settingsRequest;
@@ -150,7 +151,7 @@ async function renderPage() {
   displayedRoute = url.pathname + url.search;
   const section = url.pathname === '/index.html' ? '' : url.pathname.split('/')[1] || '';
   const navPath = '/' + (section === 'catalog' ? 'tools' : section);
-  for (const link of document.querySelectorAll('.site-nav a')) {
+  for (const link of document.querySelectorAll('.site-nav a, .visitor-actions .reader-account')) {
     if (link.getAttribute('href') === navPath) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
@@ -168,11 +169,15 @@ async function renderPage() {
   if (config?.site_description) document.querySelector('meta[name="description"]').content = config.site_description;
   if (!section) {
     document.title = '首页 · ' + (config?.site_name || '春日部邮局');
+    trackPublicPage(signal);
     showPostmark(config, signal);
     await showInbox(config, signal);
+  } else if (section === 'reader') {
+    const { renderReader } = await import('./reader.js');
+    if (!signal.aborted) await renderReader(main, { url, signal, navigate });
   } else {
     const { renderCatalog } = await import('./catalog.js');
-    if (!signal.aborted) await renderCatalog(main, { url, settings: config, signal });
+    if (!signal.aborted) await renderCatalog(main, { url, settings: config, signal, navigate });
   }
 }
 

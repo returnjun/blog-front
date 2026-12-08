@@ -1,58 +1,9 @@
 import { api } from './api.js';
-import { siteDateFormatter } from './dates.js';
-
-const sections = {
-  articles: { name: '文章', title: '文章手记', fields: ['type', 'keyword', 'categoryId', 'tag'], mark: 'book' },
-  projects: { name: '作品', title: '作品展柜', fields: ['developmentStage', 'tech'], mark: 'case' },
-  tools: { name: '工具', title: '工具口袋', fields: [], mark: 'grid' }
-};
-const articleTypes = { TECH: '技术', LIFE: '生活', DIARY: '日记', PAGE: '独立页面' };
-const stages = { DEVELOPING: '开发中', COMPLETED: '已完成', MAINTAINING: '维护中', ARCHIVED: '已归档' };
-
-function node(tag, className, value) {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (value != null) element.textContent = value;
-  return element;
-}
-
-function icon(name) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', 'cat-icon');
-  svg.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS(svg.namespaceURI, 'use');
-  use.setAttribute('href', '/icons.svg#' + name);
-  svg.append(use);
-  return svg;
-}
-
-function link(label, href, className) {
-  const a = node('a', className, label);
-  a.href = href;
-  return a;
-}
-
-function pageUrl(section, params, changes = {}) {
-  const next = new URLSearchParams();
-  for (const field of sections[section].fields) {
-    const value = Object.hasOwn(changes, field) ? changes[field] : params.get(field);
-    if (value) next.set(field, value);
-  }
-  if (changes.page > 1) next.set('page', changes.page);
-  return '/' + section + (next.size ? '?' + next : '');
-}
-
-function crumb(name, section) {
-  const nav = node('nav', 'cat-crumb');
-  nav.setAttribute('aria-label', '面包屑');
-  nav.append(link('首页', '/'));
-  if (section) nav.append(node('span', 'cat-sep', '/'), link(sections[section].title, '/' + section));
-  const current = node('span', 'cat-current', name);
-  current.setAttribute('aria-current', 'page');
-  nav.append(node('span', 'cat-sep', '/'), current);
-  return nav;
-}
+import {
+  sections, articleTypes, stages, node, icon, link, pageUrl, crumb,
+  itemTitle, media, itemMeta, tags, formatFor
+} from './catalog-elements.js';
+import { trackPublicPage } from './analytics.js';
 
 function stamp(mark) {
   const box = node('span', 'cat-stamp');
@@ -154,46 +105,6 @@ function retryButton() {
   return retry;
 }
 
-function itemTitle(item) {
-  return item.title || item.name;
-}
-
-function media(item, className) {
-  const id = item.coverMediaId || item.iconMediaId;
-  if (!/^\d+$/.test(String(id))) return null;
-  const img = node('img', className);
-  img.alt = '';
-  img.loading = 'lazy';
-  img.src = '/media/' + id;
-  img.addEventListener('error', () => img.remove(), { once: true });
-  return img;
-}
-
-function itemMeta(item, dateFormat) {
-  const meta = node('div', 'cat-meta');
-  const label = articleTypes[item.articleType] || stages[item.developmentStage];
-  if (label) meta.append(node('span', 'cat-type', label));
-  if (item.publishedAt) {
-    const published = new Date(item.publishedAt);
-    if (!Number.isNaN(published.valueOf())) {
-      const time = node('time', '', dateFormat.format(published));
-      time.dateTime = item.publishedAt;
-      time.title = '首次发布';
-      meta.append(time);
-    }
-  }
-  return meta;
-}
-
-function tags(item, section) {
-  const row = node('div', 'cat-tags');
-  const key = section === 'projects' ? 'tech' : 'tag';
-  for (const value of (item.techStack || item.tags || [])) {
-    row.append(link((key === 'tag' ? '# ' : '') + value, pageUrl(section, new URLSearchParams(), { [key]: value })));
-  }
-  return row;
-}
-
 function itemCard(item, section, dateFormat) {
   const card = node('article', 'cat-card');
   const path = (section === 'tools' ? '/catalog/tools/' : '/' + section + '/') + encodeURIComponent(item.slug);
@@ -241,10 +152,6 @@ function pager(section, params, page, last) {
   return nav;
 }
 
-function formatFor(settings) {
-  return siteDateFormatter('zh-CN', { dateStyle: 'medium' }, settings?.site_timezone);
-}
-
 async function list(view, section, url, settings, signal) {
   const params = url.searchParams;
   const args = new URL(pageUrl(section, params), url).searchParams;
@@ -281,59 +188,31 @@ async function list(view, section, url, settings, signal) {
     view.append(statusPanel('暂无公开' + name, null, link('回到首页', '/', 'cat-button'), sections[section].mark));
   }
   if (last > 1 && page <= last) view.append(pager(section, params, page, last));
+  trackPublicPage(signal);
 }
 
-function action(label, raw, localAllowed = false) {
-  if (typeof raw !== 'string' || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return null;
-  const local = localAllowed && /^\/(?!\/)/.test(raw);
-  if (!local && !/^https?:\/\//i.test(raw)) return null;
-  try {
-    const target = new URL(raw, location.origin);
-    if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) return null;
-    const a = link(label, target.href, 'cat-button');
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.append(icon('arrow'));
-    return a;
-  } catch { return null; }
-}
-
-let markdown;
-async function detail(view, section, slug, about, settings, signal) {
-  const [item, { default: MarkdownIt }] = await Promise.all([
+async function detail(view, section, slug, about, settings, signal, navigate) {
+  const [item, { renderArticleLetter }] = await Promise.all([
     api('/' + section + '/' + encodeURIComponent(slug), { signal }),
-    import('./vendor/markdown-it/markdown-it.mjs')
+    import('./article-presentation.js')
   ]);
   if (signal?.aborted) return;
-  markdown ??= new MarkdownIt({ html: false, linkify: false, typographer: false });
-  const article = node('article', 'cat-letter');
-  const header = node('header', 'cat-letter-head');
-  header.append(crumb(about ? '关于我' : itemTitle(item), about ? null : section), node('h1', '', itemTitle(item)));
-  const meta = itemMeta(item, formatFor(settings));
-  if (item.contentDate) {
-    const date = node('time', '', '记录于 ' + item.contentDate);
-    date.dateTime = item.contentDate;
-    meta.append(date);
+  const articleStats = section === 'articles' && item.articleType !== 'PAGE' ? node('span', 'cat-readership') : null;
+  if (articleStats) {
+    articleStats.hidden = true;
+    articleStats.title = '阅读量按浏览器在 30 分钟内去重；本文在线为最近 90 秒的活跃访客';
   }
-  if (meta.childElementCount) header.append(meta);
-  if (item.summary) header.append(node('p', 'cat-lead', item.summary));
-  const itemTags = tags(item, section);
-  if (itemTags.childElementCount) header.append(itemTags);
-  article.append(header);
-  const cover = media(item, section === 'tools' ? 'cat-tool-icon' : 'cat-cover');
-  if (cover) article.append(cover);
-  const body = node('div', 'cat-markdown');
-  body.innerHTML = markdown.render(item.bodyMarkdown || item.description || '');
-  article.append(body);
-  const actions = node('div', 'cat-actions');
-  const buttons = [action('查看源码', item.repositoryUrl), action('打开演示', item.demoUrl), action('进入工具', item.entryUrl, true)];
-  for (const a of buttons) if (a) actions.append(a);
-  if (actions.childElementCount) article.append(actions);
+  const article = renderArticleLetter(item, { section, about, settings, readership: articleStats });
   view.replaceChildren(article);
+  trackPublicPage(signal, articleStats ? { slug: item.slug, articleStats } : undefined);
   document.title = itemTitle(item) + (settings?.site_name ? ' · ' + settings.site_name : '');
+  if (section === 'articles') {
+    const { renderDiscussion } = await import('./discussion.js');
+    if (!signal.aborted) await renderDiscussion(view, item, signal, navigate);
+  }
 }
 
-export async function renderCatalog(root, { url, settings, signal }) {
+export async function renderCatalog(root, { url, settings, signal, navigate }) {
   const pathname = url.pathname.replace(/\/+$/, '');
   const about = pathname === '/about';
   const match = pathname.match(/^\/(articles|projects)(?:\/([^/]+))?$|^\/(tools)$|^\/catalog\/(tools)\/([^/]+)$/);
@@ -353,7 +232,7 @@ export async function renderCatalog(root, { url, settings, signal }) {
   if (!slug) view.append(banner(section, settings));
   view.append(loading);
   try {
-    if (slug) await detail(view, section, decodeURIComponent(slug), about, settings, signal);
+    if (slug) await detail(view, section, decodeURIComponent(slug), about, settings, signal, navigate);
     else await list(view, section, url, settings, signal);
   } catch (error) {
     if (!signal?.aborted) view.replaceChildren(crumb(label), errorPanel(error, section));

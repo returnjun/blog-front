@@ -1,29 +1,36 @@
 const imageMimeTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
-/** 在传输前检查本地选择的文件。服务端还会按实际内容识别文件格式。 */
-function checkImageFile(file) {
-  if (!file || file.size === 0) throw new Error('请选择一张有内容的图片。');
-  if (file.size > 25 * 1024 * 1024) throw new Error('图片超过 25 MB，请缩小后再上传。');
-  const supported = file.type ? imageMimeTypes.has(file.type.toLowerCase()) : /\.(?:png|jpe?g|gif|webp)$/i.test(file.name);
-  if (!supported) throw new Error('请选择 JPG、PNG、GIF 或 WebP 图片。');
-}
-
-/** 新图沿用媒体库的私密默认值。成功后由编辑器决定填入封面或插入正文。 */
-export async function uploadArticleImage(api, signal, file) {
-  checkImageFile(file);
+// 封面只允许图片；正文还可插入 MP4。使用后端检测的格式决定如何展示。
+async function uploadMedia(api, signal, file, allowVideo, onUploadStart) {
+  const formats = allowVideo ? 'JPG、PNG、GIF、WebP 图片或 MP4 视频' : 'JPG、PNG、GIF 或 WebP 图片';
+  if (!file?.size) throw new Error(allowVideo ? '请选择有内容的图片或视频。' : '请选择一张有内容的图片。');
+  if (file.size > 25 * 1024 * 1024) throw new Error('文件超过 25 MB，请缩小后再上传。');
+  const accepts = mime => imageMimeTypes.has(mime) || (allowVideo && mime === 'video/mp4');
+  const supported = file.type ? accepts(file.type.toLowerCase())
+    : /\.(?:png|jpe?g|gif|webp)$/i.test(file.name) || (allowVideo && /\.mp4$/i.test(file.name));
+  if (!supported) throw new Error('请选择 ' + formats + '。');
+  onUploadStart?.();
   const data = new FormData();
   data.append('file', file);
-  const image = await api('/admin/media', { method: 'POST', body: data, signal });
-  if (image.status === 'READY' && imageMimeTypes.has(image.mime)) return image;
+  const media = await api('/admin/media', { method: 'POST', body: data, signal });
+  if (media.status === 'READY' && accepts(media.mime)) return media;
 
   // 文件实际内容可能与扩展名不符；只清理本次上传产生的记录。
-  const reason = '服务器未能将此文件识别为可用的 JPG、PNG、GIF 或 WebP 图片。';
+  const reason = '服务器未能将此文件识别为可用的' + formats + '。';
   try {
-    await api('/admin/media/' + image.id, { method: 'DELETE' });
+    await api('/admin/media/' + media.id, { method: 'DELETE' });
   } catch (error) {
-    throw new Error(reason + '清理媒体 #' + image.id + ' 失败，可在媒体库检查。' + error.message);
+    throw new Error(reason + '清理媒体 #' + media.id + ' 失败，可在媒体库检查。' + error.message);
   }
   throw new Error(reason);
+}
+
+export function uploadArticleImage(api, signal, file, onUploadStart) {
+  return uploadMedia(api, signal, file, false, onUploadStart);
+}
+
+export function uploadArticleBodyMedia(api, signal, file) {
+  return uploadMedia(api, signal, file, true);
 }
 
 function referencedMediaIds(coverMediaId, bodyMarkdown) {

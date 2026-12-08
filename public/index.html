@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/weather-card.css">
   <link rel="stylesheet" href="/catalog.css">
+  <link rel="stylesheet" href="/discussion.css">
   <link rel="stylesheet" href="/season.css">
   <script type="module" src="/app.js"></script>
 </head>
@@ -34,12 +35,14 @@
         <button class="search-trigger" type="button" aria-haspopup="dialog" aria-label="搜索文章">
           <svg class="icon"><use href="/icons.svg#search"/></svg><span>搜索文章</span><kbd>/</kbd>
         </button>
+        <a class="reader-account" href="/reader" aria-label="读者账户" title="读者账户"><svg class="icon" aria-hidden="true"><use href="/icons.svg#user"/></svg><span>读者账户</span></a>
       </div>
     </div>
   </header>
   <main id="main" tabindex="-1"></main>
   <footer class="site-footer"><div class="wrap footer-inner">
     <span><img src="/assets/mailbox.svg" alt="" width="21" height="26">春日部邮局</span>
+    <small id="site-online" title="最近 90 秒内浏览公开页面的活跃访客" hidden></small>
     <a href="/admin/"><svg class="icon"><use href="/icons.svg#pen"/></svg>站主写作台</a>
   </div></footer>
   <dialog id="search-dialog" aria-labelledby="search-heading">

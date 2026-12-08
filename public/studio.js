@@ -1,4 +1,5 @@
 import { api as request } from './api.js';
+import { articleListUrl, articleShelfTitles, readArticleShelf } from './studio-article-shelves.js';
 
 const nav = document.querySelector('#studio-nav');
 const screen = document.querySelector('#studio-screen');
@@ -11,8 +12,8 @@ const identity = document.querySelector('#identity');
 const signout = document.querySelector('#signout');
 const notice = document.querySelector('#studio-notice');
 const sections = {
-  desk: ['工作台', 'home'], articles: ['文章手记', 'book'], projects: ['作品展柜', 'case'],
-  tools: ['工具口袋', 'grid'], categories: ['文章分类', 'stamp'], media: ['媒体库', 'mail'], settings: ['站点设置', 'settings']
+  desk: ['工作台', 'home'], ai: ['对话', 'chat'], drafts: [articleShelfTitles.drafts, 'pen'], articles: [articleShelfTitles.finished, 'book'], projects: ['作品展柜', 'case'],
+  tools: ['工具口袋', 'grid'], categories: ['文章分类', 'stamp'], comments: ['评论审核', 'mail'], media: ['媒体库', 'mail'], settings: ['站点设置', 'settings']
 };
 let profile = null;
 let authGeneration = 0;
@@ -48,18 +49,29 @@ function link(label, href, cls) {
   a.href = href;
   return a;
 }
-function sectionPath(key) { return key === 'desk' ? '/admin/' : '/admin/' + key; }
+function sectionPath(key) {
+  if (key === 'articles' || key === 'drafts') return articleListUrl(key === 'drafts' ? 'drafts' : 'finished');
+  return key === 'desk' ? '/admin/' : '/admin/' + key;
+}
 function notify(message) {
   notice.textContent = message;
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => { notice.textContent = ''; }, 5000);
 }
 for (const [key, [label, icon]] of Object.entries(sections)) {
-  if (key === 'articles' || key === 'categories') nav.append(el('p', 'st-nav-label', key === 'articles' ? '内容管理' : '邮局管理'));
-  const a = link(label, sectionPath(key));
-  a.prepend(mark(icon));
+  if (key === 'drafts' || key === 'categories') nav.append(el('p', 'st-nav-label', key === 'drafts' ? '内容管理' : '邮局管理'));
+  const a = link('', sectionPath(key));
+  a.title = label;
+  a.setAttribute('aria-label', label);
+  a.append(mark(icon), el('span', 'st-nav-text', label));
   a.dataset.section = key;
   nav.append(a);
+}
+function highlightSection(key) {
+  for (const a of nav.querySelectorAll('a')) {
+    if (a.dataset.section === key) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
 }
 
 function showLogin(message) {
@@ -190,48 +202,107 @@ window.addEventListener('popstate', async event => {
   if (!locked) render();
 });
 
+function recentPanel(shelf, heading) {
+  const panel = el('section', 'st-panel st-recent');
+  const header = el('header', 'st-recent-head');
+  const all = link(shelf === 'drafts' ? '打开草稿箱' : '查看成稿', articleListUrl(shelf), 'st-text-link');
+  const title = el('h2', '', heading);
+  title.id = 'recent-' + shelf;
+  panel.setAttribute('aria-labelledby', title.id);
+  all.append(mark('chevron'));
+  header.append(title, all);
+  const list = el('div', 'st-recent-list', '正在读取…');
+  panel.append(header, list);
+  return { panel, list };
+}
+function fillRecent(list, items, shelf) {
+  list.replaceChildren();
+  if (!items.length) {
+    list.append(el('p', 'st-empty', shelf === 'drafts' ? '草稿箱是空的。' : '还没有已成稿文章。'));
+    return;
+  }
+  for (const item of items.slice(0, 5)) {
+    const row = link('', '/admin/articles/' + item.id, 'st-recent-row');
+    let state = '继续写';
+    if (shelf === 'finished') {
+      state = item.status === 'OFFLINE' ? '已下线' : item.visibility === 'PRIVATE' ? '已私密定稿' : '已发布';
+    }
+    row.append(el('span', 'st-recent-name', item.title || (shelf === 'drafts' ? '未命名草稿' : '未命名文章')), el('span', 'st-status', state));
+    list.append(row);
+  }
+}
 async function dashboard(root, signal) {
+  root.classList.add('st-dashboard');
+  const menu = el('button', 'st-desk-menu', '写作台导航');
+  menu.type = 'button';
+  menu.setAttribute('aria-expanded', 'false');
+  menu.setAttribute('aria-controls', nav.id);
+  menu.prepend(mark('grid'));
+  menu.append(mark('chevron'));
+  nav.before(menu);
+  menu.addEventListener('click', () => {
+    menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+  });
+  signal.addEventListener('abort', () => menu.remove(), { once: true });
   const hero = el('header', 'st-desk-hero');
   const text = el('div', 'st-desk-copy');
-  text.append(el('h1', '', '邮局工作台'), link('写一篇文章', '/admin/articles/new', 'st-btn st-primary'));
+  const write = link('写一篇文章', '/admin/articles/new', 'st-btn st-primary');
+  write.prepend(mark('pen'));
+  text.append(el('h1', '', '邮局工作台'), write);
   hero.append(text);
-  const cards = el('div', 'st-counts');
-  const recent = el('section', 'st-panel st-recent');
-  const title = el('div', 'st-head');
-  title.append(el('h2', '', '最近编辑的文章'), link('查看全部', '/admin/articles', 'st-text-link'));
-  recent.append(title);
-  const list = el('div', 'st-recent-list', '正在读取…');
-  recent.append(list);
+  const cards = el('nav', 'st-counts');
+  cards.setAttribute('aria-label', '内容概览');
+  const recent = el('div', 'st-recent-panels');
+  const draftPanel = recentPanel('drafts', '最近编辑的草稿');
+  const finishedPanel = recentPanel('finished', '最近编辑的成稿');
+  recent.append(draftPanel.panel, finishedPanel.panel);
   root.replaceChildren(hero, cards, recent);
-  await Promise.all(['articles', 'projects', 'tools'].map(async (section, index) => {
+  const totals = {};
+  for (const section of ['drafts', 'articles', 'projects', 'tools']) {
     const [label] = sections[section];
     const a = link('', sectionPath(section), 'st-count st-count-' + section);
     const art = el('span', 'st-count-stamp');
     art.setAttribute('aria-hidden', 'true');
+    if (section === 'drafts') art.append(mark('pen'));
     const copy = el('span', 'st-count-copy');
     const number = el('strong', '', '…');
     copy.append(el('span', '', label), number);
     a.append(art, copy);
     cards.append(a);
+    totals[section] = number;
+  }
+  async function loadArticles() {
     try {
-      const { total, items } = await api('/admin/' + section + '?inTrash=false&page=1&size=' + (index === 0 ? 5 : 1), { signal });
+      const [drafts, finished] = await Promise.all([
+        readArticleShelf(api, signal, 'drafts', 1, 5),
+        readArticleShelf(api, signal, 'finished', 1, 5)
+      ]);
       if (signal.aborted) return;
-      number.textContent = String(total);
-      if (section !== 'articles') return;
-      list.replaceChildren();
-      if (!items.length) list.append(el('p', 'st-empty', '还没有文章。可以从一篇草稿开始。'));
-      for (const item of items) {
-        const row = link('', '/admin/articles/' + item.id, 'st-recent-row');
-        const state = item.status === 'PUBLISHED' ? (item.visibility === 'PRIVATE' ? '已私密定稿' : '已发布') : { DRAFT: '草稿', OFFLINE: '已下线' }[item.status] || item.status;
-        row.append(el('span', 'st-recent-name', item.title || '未命名草稿'), el('span', 'st-status', state));
-        list.append(row);
-      }
+      totals.drafts.textContent = String(drafts.total);
+      totals.articles.textContent = String(finished.total);
+      fillRecent(draftPanel.list, drafts.items, 'drafts');
+      fillRecent(finishedPanel.list, finished.items, 'finished');
     } catch (error) {
       if (signal.aborted) return;
-      number.textContent = '暂不可读';
-      if (section === 'articles') list.replaceChildren(el('p', 'st-error', error.message));
+      for (const count of [totals.drafts, totals.articles]) {
+        count.textContent = '暂不可读';
+        count.classList.add('st-count-error');
+      }
+      for (const { list } of [draftPanel, finishedPanel]) list.replaceChildren(el('p', 'st-error', error.message));
     }
-  }));
+  }
+  async function loadCount(section) {
+    try {
+      const { total } = await api('/admin/' + section + '?inTrash=false&page=1&size=1', { signal });
+      if (!signal.aborted) totals[section].textContent = String(total);
+    } catch {
+      if (!signal.aborted) {
+        totals[section].textContent = '暂不可读';
+        totals[section].classList.add('st-count-error');
+      }
+    }
+  }
+  await Promise.all([loadArticles(), loadCount('projects'), loadCount('tools')]);
 }
 
 async function render() {
@@ -243,26 +314,45 @@ async function render() {
   leaveGuard = dirty = null;
   displayed = location.pathname + location.search;
   const [, , raw, id] = location.pathname.split('/');
-  const section = !raw || raw === 'index.html' ? 'desk' : raw;
-  const name = sections[section]?.[0] || '写作台';
-  document.title = name + ' · 春日部邮局';
-  for (const a of nav.querySelectorAll('a')) {
-    if (a.dataset.section === section) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
+  const route = !raw || raw === 'index.html' ? 'desk' : raw;
+  const section = route === 'drafts' ? 'articles' : route;
+  const query = new URLSearchParams(location.search);
+  let articleShelf = null;
+  let name = sections[route]?.[0] || '写作台';
+  if (section === 'articles') {
+    articleShelf = route === 'drafts' || id === 'new' ? 'drafts' : query.get('inTrash') === 'true' ? 'trash' : 'finished';
+    if (id) name = id === 'new' ? '新建草稿' : '编辑文章';
+    else name = articleShelfTitles[articleShelf];
   }
+  document.title = name + ' · 春日部邮局';
+  // A shared article editor URL only identifies its shelf once the record arrives.
+  highlightSection(section === 'articles' && id ? (id === 'new' ? 'drafts' : null) : route);
   const view = el('div', 'st-view');
   screen.replaceChildren(view);
   view.append(el('p', 'st-panel', '正在读取…'));
   screen.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   const ctx = {
-    section, id: id || null, query: new URLSearchParams(location.search), signal, api, go,
+    section, id: id || null, query, articleShelf, signal, api, go,
+    setArticleShelf: shelf => {
+      if (signal.aborted) return;
+      highlightSection(shelf === 'drafts' ? 'drafts' : 'articles');
+      const label = articleShelfTitles[shelf];
+      document.title = label + ' · 春日部邮局';
+    },
     replace: path => { if (!signal.aborted) replace(path); },
     onLeave: fn => { if (!signal.aborted) leaveGuard = fn; },
     onDirty: fn => { if (!signal.aborted) dirty = fn; }
   };
   try {
     if (section === 'desk') await dashboard(view, signal);
+    else if (section === 'ai') {
+      const { renderAiStudio } = await import('./studio-ai.js');
+      if (!signal.aborted) await renderAiStudio(view, ctx, profile.id);
+    } else if (section === 'comments') {
+      const { renderModeration } = await import('./studio-discussion.js');
+      if (!signal.aborted) await renderModeration(view, ctx);
+    }
     else if (['articles', 'projects', 'tools'].includes(section)) {
       const { renderContent } = await import('./studio-content.js');
       if (!signal.aborted) await renderContent(view, ctx);

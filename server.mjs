@@ -20,8 +20,8 @@ const types = {
   '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon',
   '.avif': 'image/avif', '.woff2': 'font/woff2', '.woff': 'font/woff'
 };
-const publicPage = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about)?\/?$/;
-const studioPage = /^\/admin(?:\/(?:index\.html|(?:articles|projects|tools)(?:\/(?:new|[1-9]\d*))?|categories|media|settings))?\/?$/;
+const publicPage = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about|reader)?\/?$/;
+const studioPage = /^\/admin(?:\/(?:index\.html|(?:articles|projects|tools)(?:\/(?:new|[1-9]\d*))?|ai|drafts|categories|media|settings|comments))?\/?$/;
 const backendPrefix = /^\/(?:api|media)(?:\/|$)/;
 
 function fail(res, status, detail) {
@@ -41,17 +41,20 @@ function endToEndHeaders(headers) {
   return clean;
 }
 
-function proxy(req, res) {
+function proxy(req, res, pathname) {
   // Connect to the backend while retaining the browser's Host, Origin and HttpOnly session cookie.
   const headers = endToEndHeaders(req.headers);
   for (const name of Object.keys(headers)) {
     if (name === 'forwarded' || name.startsWith('x-forwarded-')) delete headers[name];
   }
+  // 向后端传递当前连接的来源，以便受信任的代理部署按实际客户端限流。
+  if (req.socket.remoteAddress) headers['x-forwarded-for'] = req.socket.remoteAddress;
   const upstream = http.request(backend, { method: req.method, path: req.url, headers }, incoming => {
     res.writeHead(incoming.statusCode, endToEndHeaders(incoming.headers));
     pipeline(incoming, res, () => {});
   });
-  upstream.setTimeout(30000, () => upstream.destroy(new Error('后端响应超时')));
+  const aiMessage = req.method === 'POST' && /^\/api\/v1\/admin\/ai\/conversations\/[1-9]\d*\/messages\/?$/.test(pathname);
+  upstream.setTimeout(aiMessage ? 300000 : 30000, () => upstream.destroy(new Error('后端响应超时')));
   upstream.on('error', () => fail(res, 502, '暂时连不上博客服务，请稍后重试。'));
   res.on('close', () => upstream.destroy());
   req.on('error', () => upstream.destroy());
@@ -69,7 +72,7 @@ async function serve(req, res) {
   if (/[\\:\x00-\x1f]/.test(pathname) || pathname.split('/').some(part => part.startsWith('.'))) {
     return fail(res, 400, '请求路径无效');
   }
-  if (backendPrefix.test(pathname)) return proxy(req, res);
+  if (backendPrefix.test(pathname)) return proxy(req, res, pathname);
   if (!['GET', 'HEAD'].includes(req.method)) {
     res.setHeader('Allow', 'GET, HEAD');
     return fail(res, 405, '页面只支持读取');
@@ -104,5 +107,4 @@ server.on('error', error => {
 });
 server.listen(port, host, () => {
   console.log('博客前端 http://' + host + ':' + server.address().port + '/');
-  console.log('后端服务 ' + backend.origin);
 });

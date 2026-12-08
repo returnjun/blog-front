@@ -1,10 +1,12 @@
-import MarkdownIt from './vendor/markdown-it/markdown-it.mjs';
-import { approvePublicArticleMedia, uploadArticleImage } from './studio-article-media.js';
+import { approvePublicArticleMedia, uploadArticleBodyMedia, uploadArticleImage } from './studio-article-media.js';
+import { commentSetting } from './studio-discussion.js';
+import { createInlineMediaEditor } from './inline-media-editor.js';
+import { articlePreviewButton } from './studio-article-preview.js';
+import { renderArticleMarkdown } from './article-markdown.js';
+import { articleShelf, articleShelfTitles, articleTypes as types, articleVisibility as visibility,
+  articleListUrl, articleEditorUrl, readArticleFilters, readArticleShelf } from './studio-article-shelves.js';
 
-const markdown = new MarkdownIt({ html: false, linkify: false, typographer: false });
-const types = { TECH: '技术', LIFE: '生活', DIARY: '日记', PAGE: '独立页面' };
 const stages = { DEVELOPING: '开发中', COMPLETED: '已完成', MAINTAINING: '维护中', ARCHIVED: '已归档' };
-const visibility = { PRIVATE: '私密', PUBLIC: '公开' };
 const statuses = { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下线' };
 const sections = {
   articles: { name: '文章', heading: '文章手记', mark: 'book', title: 'title', body: 'bodyMarkdown',
@@ -78,36 +80,102 @@ function pageCount(total) {
   return Math.max(1, Math.ceil(total / pageSize));
 }
 
-async function renderList(root, { section, query, api, signal }) {
-  const spec = sections[section];
-  const trash = query.get('inTrash') === 'true';
+function listPage(query) {
   const requested = Number(query.get('page'));
-  const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
-  const { items, total } = await api('/admin/' + section + '?' + new URLSearchParams({ inTrash: trash, page, size: pageSize }), { signal });
+  return Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
+}
+
+function articleFilterForm(shelf, filters, go) {
+  const form = el('form', null, 'sc-list-filters');
+  form.setAttribute('role', 'search');
+  form.setAttribute('aria-label', '筛选文章');
+
+  function field(key, label, control) {
+    const wrap = el('div', null, 'sc-field');
+    const name = el('label', label);
+    name.htmlFor = control.id = 'sc-filter-' + key;
+    control.name = key;
+    control.value = filters[key];
+    wrap.append(name, control);
+    return wrap;
+  }
+  function select(options, all) {
+    const control = el('select');
+    control.add(new Option(all, ''));
+    for (const [value, text] of Object.entries(options)) control.add(new Option(text, value));
+    return control;
+  }
+
+  const title = el('input');
+  title.type = 'search';
+  title.maxLength = 200;
+  title.placeholder = '输入部分标题';
+  const search = field('q', '文章标题', title);
+  search.classList.add('sc-filter-title');
+  const actions = el('div', null, 'sc-filter-actions');
+  const submit = el('button', '筛选', 'st-btn st-primary');
+  submit.type = 'submit';
+  actions.append(submit, link('清除筛选', articleListUrl(shelf), 'st-btn'));
+  form.append(search, field('type', '文章类型', select(types, '全部类型')),
+    field('visibility', '可见性', select(visibility, '全部可见性')), actions);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void go(articleListUrl(shelf, 1, readArticleFilters(new FormData(form))));
+  });
+  return form;
+}
+
+async function renderList(root, { section, articleShelf: shelf, query, api, signal, go }) {
+  const spec = sections[section];
+  const articles = section === 'articles';
+  const trash = articles ? shelf === 'trash' : query.get('inTrash') === 'true';
+  const page = listPage(query);
+  const filters = articles ? readArticleFilters(query) : {};
+  const filtered = Object.values(filters).some(Boolean);
+  const listPageUrl = number => articles ? articleListUrl(shelf, number, filters) : listUrl(section, trash, number);
+  let items, total;
+  if (articles) {
+    ({ items, total } = await readArticleShelf(api, signal, shelf, page, pageSize, filters));
+  } else {
+    const params = new URLSearchParams({ inTrash: trash, page, size: pageSize });
+    ({ items, total } = await api('/admin/' + section + '?' + params, { signal }));
+  }
   if (signal.aborted) return;
 
   const panel = el('section', null, 'sc-list st-panel');
   const bar = el('header', null, 'sc-heading');
   const heading = el('div', null, 'sc-heading-name');
-  heading.append(icon(spec.mark), el('h1', spec.heading));
-  const create = link('新建' + spec.name, '/admin/' + section + '/new', 'st-btn st-primary');
+  heading.append(icon(articles && shelf === 'drafts' ? 'pen' : spec.mark), el('h1', articles ? articleShelfTitles[shelf] : spec.heading));
+  const create = link(articles && shelf === 'drafts' ? '新建草稿' : '新建' + spec.name, '/admin/' + section + '/new', 'st-btn st-primary');
   create.prepend(icon('pen'));
   bar.append(heading, create);
   const tabs = el('nav', null, 'sc-list-tabs');
   tabs.setAttribute('aria-label', '内容状态');
-  for (const [recycled, label] of [[false, '全部内容'], [true, '回收站']]) {
-    const tab = link(label, listUrl(section, recycled), 'sc-list-tab');
-    if (trash === recycled) {
-      tab.setAttribute('aria-current', 'page');
-      tab.append(el('small', total));
+  if (articles) {
+    tabs.setAttribute('aria-label', '文章位置');
+    const count = el('span', (filtered ? '找到 ' : '共 ') + total + ' 篇', 'sc-row-meta');
+    count.setAttribute('role', 'status');
+    tabs.append(count, trash
+      ? link('返回已成稿文章', articleListUrl('finished', 1, filters), 'sc-list-tab')
+      : link('文章回收站', articleListUrl('trash', 1, filters), 'sc-list-tab'));
+  } else {
+    for (const [recycled, label] of [[false, '全部内容'], [true, '回收站']]) {
+      const tab = link(label, listUrl(section, recycled), 'sc-list-tab');
+      if (trash === recycled) {
+        tab.setAttribute('aria-current', 'page');
+        tab.append(el('small', total));
+      }
+      tabs.append(tab);
     }
-    tabs.append(tab);
   }
-  panel.append(bar, tabs);
+  panel.append(bar);
+  if (articles) panel.append(articleFilterForm(shelf, filters, go));
+  panel.append(tabs);
   for (const item of items) {
     const row = el('article', null, 'sc-row');
     const words = el('div');
-    const href = '/admin/' + section + '/' + item.id + new URL(listUrl(section, trash, page), location.origin).search;
+    const href = articles ? articleEditorUrl(item.id, shelf, page, filters)
+      : '/admin/' + section + '/' + item.id + new URL(listPageUrl(page), location.origin).search;
     const title = el('h2');
     title.append(link(item[spec.title] || '未命名草稿', href, 'sc-title-link'));
     const meta = el('div', null, 'sc-row-meta');
@@ -115,24 +183,27 @@ async function renderList(root, { section, query, api, signal }) {
     const description = [types[item.articleType] || stages[item.developmentStage], visibility[item.visibility], item.slug];
     meta.append(el('span', description.filter(Boolean).join(' · ')));
     words.append(title, meta);
-    const edit = link(trash ? '查看' : '编辑', href);
-    edit.setAttribute('aria-label', (trash ? '查看' : '编辑') + (item[spec.title] || '未命名草稿'));
+    const action = trash ? '查看' : articles && shelf === 'drafts' ? '继续写' : '编辑';
+    const edit = link(action, href);
+    edit.setAttribute('aria-label', action + (item[spec.title] || '未命名草稿'));
     row.append(words, edit);
     panel.append(row);
   }
   const last = pageCount(total);
   if (!items.length) {
     const empty = el('div', null, 'sc-empty');
-    empty.append(icon('mail'), el('h2', page > last ? '这一页没有内容' : trash ? '回收站是空的' : '还没有' + spec.name));
-    if (page > last) empty.append(link('回到第一页', listUrl(section, trash)));
+    const articleEmpty = { drafts: '草稿箱是空的', finished: '还没有已成稿的文章', trash: '文章回收站是空的' };
+    const message = filtered ? '没有符合条件的文章' : articles ? articleEmpty[shelf] : trash ? '回收站是空的' : '还没有' + spec.name;
+    empty.append(icon('mail'), el('h2', page > last ? '这一页没有内容' : message));
+    if (page > last) empty.append(link('回到第一页', listPageUrl(1)));
     panel.append(empty);
   }
   if (last > 1 && page <= last) {
     const pager = el('nav', null, 'sc-pager');
     pager.setAttribute('aria-label', '分页');
-    if (page > 1) pager.append(link('上一页', listUrl(section, trash, page - 1)));
+    if (page > 1) pager.append(link('上一页', listPageUrl(page - 1)));
     pager.append(el('span', '第 ' + page + ' / ' + last + ' 页'));
-    if (page < last) pager.append(link('下一页', listUrl(section, trash, page + 1)));
+    if (page < last) pager.append(link('下一页', listPageUrl(page + 1)));
     panel.append(pager);
   }
   root.replaceChildren(panel);
@@ -202,13 +273,20 @@ function readValue(key, control, record) {
     const original = record[key] || [];
     return raw === original.join('\n') ? original : raw.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   }
-  if (type === 'markdown') return raw;
+  if (type === 'markdown') {
+    // textarea 会统一换行符；仅改标题或封面时，保留老文章原封不动的 Markdown。
+    const original = record[key] ?? '';
+    if (raw === original.replace(/\r\n?/g, '\n')) return original;
+    return original.includes('\r\n') && !original.replace(/\r\n/g, '').includes('\n')
+      ? raw.replace(/\n/g, '\r\n') : raw;
+  }
   return raw.trim() || null;
 }
 
 function fillControl(control, value) {
   const text = Array.isArray(value) ? value.join('\n') : String(value ?? '');
-  if (control.value !== text) control.value = text;
+  const target = control instanceof HTMLTextAreaElement ? text.replace(/\r\n?/g, '\n') : text;
+  if (control.value !== target) control.value = target;
 }
 
 function showMediaPicker(root, { api, signal }, mode, onPick) {
@@ -263,43 +341,168 @@ function showMediaPicker(root, { api, signal }, mode, onPick) {
   load(1);
 }
 
-function addMarkdownPreview(wrapper, control, insertMedia, uploadImage) {
+// 封面选文件和拖文件共用同一个入口；正文编辑器只接收自己区域内的拖放。
+function addCoverDrop(wrapper, control, onFile) {
+  const chooser = el('input');
+  chooser.type = 'file';
+  chooser.accept = 'image/jpeg,image/png,image/gif,image/webp,.jpg,.jpeg,.png,.gif,.webp';
+  chooser.hidden = true;
+  const zone = button(null, () => chooser.click(), 'sc-cover-drop');
+  zone.id = 'sc-cover-drop';
+  zone.setAttribute('aria-label', '上传封面');
+  const label = wrapper.querySelector('label');
+  label.textContent = '文章封面';
+  label.htmlFor = zone.id;
+  control.setAttribute('aria-label', '封面媒体 ID');
+  control.placeholder = '封面媒体 ID';
+  const image = el('img', null, 'sc-cover-preview');
+  image.alt = '文章封面预览';
+  image.draggable = false;
+  const hint = el('span');
+  const feedback = el('p', '', 'sc-cover-feedback');
+  feedback.setAttribute('role', 'status');
+  zone.append(image, hint);
+  wrapper.append(chooser, zone, feedback);
+  let previewUrl = '';
+  function refresh() {
+    const saved = /^[1-9]\d*$/.test(control.value) ? '/media/' + control.value : '';
+    const src = previewUrl || saved;
+    image.hidden = !src;
+    if (src && image.getAttribute('src') !== src) image.src = src;
+    if (!src) image.removeAttribute('src');
+    hint.textContent = previewUrl ? '正在上传封面…' : saved ? '拖入新图或点击更换封面' : '拖入封面图片，或点击选择';
+  }
+  function receive(files) {
+    if (!files?.length || zone.matches(':disabled')) return;
+    if (files.length !== 1) {
+      feedback.textContent = '封面一次只能选一张图片，请重新拖入。';
+      return;
+    }
+    feedback.textContent = '';
+    onFile(files[0]);
+  }
+  chooser.addEventListener('change', () => {
+    receive(chooser.files);
+    chooser.value = '';
+  });
+  wrapper.addEventListener('dragover', event => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    const enabled = !zone.matches(':disabled');
+    event.dataTransfer.dropEffect = enabled ? 'copy' : 'none';
+    zone.classList.toggle('sc-cover-dragging', enabled);
+  });
+  wrapper.addEventListener('dragleave', event => {
+    if (!wrapper.contains(event.relatedTarget)) zone.classList.remove('sc-cover-dragging');
+  });
+  wrapper.addEventListener('drop', event => {
+    zone.classList.remove('sc-cover-dragging');
+    if (!event.dataTransfer?.files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    receive(event.dataTransfer.files);
+  });
+  control.addEventListener('input', () => { feedback.textContent = ''; refresh(); });
+  refresh();
+  return {
+    zone, refresh, feedback,
+    preview(file) {
+      // 先解码本地文件再显示；保存的媒体 ID 只由上传成功的响应更新。
+      const url = URL.createObjectURL(file);
+      const probe = new Image();
+      probe.onload = () => { previewUrl = url; refresh(); };
+      probe.src = url;
+      return () => {
+        probe.onload = null;
+        previewUrl = '';
+        refresh();
+        URL.revokeObjectURL(url);
+      };
+    }
+  };
+}
+
+function addMarkdownPreview(wrapper, control, insertMedia, surface) {
   const tabs = el('div', null, 'sc-edit-tabs');
   const preview = el('div', null, 'sc-preview');
-  preview.hidden = true;
-  function switchTo(reading) {
-    write.setAttribute('aria-pressed', String(!reading));
-    view.setAttribute('aria-pressed', String(reading));
-    control.hidden = reading;
-    insert.hidden = reading;
-    if (upload) upload.hidden = reading;
-    preview.hidden = !reading;
-    if (!reading) { control.focus(); return; }
+  let mode = 'write';
+  function renderPreview() {
     if (!control.value.trim()) { preview.textContent = '写下正文后即可预览。'; return; }
-    preview.innerHTML = markdown.render(control.value);
+    preview.innerHTML = renderArticleMarkdown(control.value, !!surface);
     for (const anchor of preview.querySelectorAll('a[href]')) {
       anchor.target = '_blank';
       anchor.rel = 'noopener noreferrer';
     }
   }
-  const write = button('写作', () => switchTo(false), 'sc-edit-tab');
-  const view = button('预览', () => switchTo(true), 'sc-edit-tab');
+  function switchTo(next, focus = true) {
+    mode = next;
+    write.setAttribute('aria-pressed', String(mode === 'write'));
+    view.setAttribute('aria-pressed', String(mode === 'preview'));
+    if (source) source.setAttribute('aria-pressed', String(mode === 'source'));
+    control.hidden = surface ? mode !== 'source' : mode !== 'write';
+    preview.hidden = mode !== 'preview';
+    insert.hidden = mode !== 'write';
+    if (surface) {
+      surface.element.hidden = mode !== 'write';
+      upload.hidden = mode !== 'write';
+    }
+    if (mode === 'preview') renderPreview();
+    else if (mode === 'write' && surface) {
+      surface.sync();
+      if (focus) surface.focus();
+    } else if (focus) control.focus();
+  }
+  const write = button('写作', () => switchTo('write'), 'sc-edit-tab');
+  const view = button(surface ? '正文预览' : '预览', () => switchTo('preview'), 'sc-edit-tab');
+  const source = surface ? button('Markdown 源码', () => switchTo('source'), 'sc-edit-tab') : null;
   const insert = button('插入媒体', insertMedia, 'sc-media-button');
-  const upload = uploadImage ? button('上传图片', uploadImage, 'sc-media-button') : null;
-  write.setAttribute('aria-pressed', 'true');
-  view.setAttribute('aria-pressed', 'false');
-  tabs.append(write, view);
-  if (upload) tabs.append(upload);
+  tabs.append(write);
+  if (source) tabs.append(source);
+  tabs.append(view);
+  let upload;
+  if (surface) {
+    const chooser = el('input');
+    chooser.type = 'file';
+    chooser.multiple = true;
+    chooser.accept = 'image/png,image/jpeg,image/gif,image/webp,video/mp4,.jpg,.jpeg,.png,.gif,.webp,.mp4';
+    chooser.hidden = true;
+    chooser.addEventListener('change', () => {
+      const files = Array.from(chooser.files);
+      chooser.value = '';
+      if (files.length) surface.insertFiles(files);
+    });
+    upload = button('上传图片或视频', () => chooser.click(), 'sc-media-button');
+    tabs.append(upload, chooser);
+    wrapper.insertBefore(surface.element, control);
+    const label = wrapper.querySelector('label');
+    label.textContent = '文章正文';
+    label.addEventListener('click', event => {
+      if (mode === 'write') { event.preventDefault(); surface.focus(); }
+    });
+  }
   tabs.append(insert);
-  wrapper.insertBefore(tabs, control);
+  wrapper.insertBefore(tabs, surface?.element || control);
   wrapper.append(preview);
-  return () => { if (!preview.hidden) switchTo(true); };
+  switchTo('write', false);
+  return {
+    sync() {
+      if (mode === 'preview') renderPreview();
+      if (surface && mode === 'write') surface.sync();
+    },
+    setUploading(active, readOnly) {
+      // 正在上传的占位直接留在写作区，允许在图片后继续输入。
+      if (source) source.disabled = active;
+      view.disabled = active;
+      insert.disabled = active || readOnly;
+    }
+  };
 }
 
 async function renderEditor(root, ctx) {
   const { section, id, query, signal, api, replace, onLeave, onDirty } = ctx;
   const spec = sections[section];
   const path = '/admin/' + section;
+  let editorAddress = location.pathname + location.search;
   let [record, categories] = await Promise.all([
     id === 'new' ? { status: 'DRAFT' } : api(path + '/' + id, { signal }),
     section === 'articles' ? api('/admin/categories', { signal }) : []
@@ -307,21 +510,30 @@ async function renderEditor(root, ctx) {
   if (signal.aborted) return;
 
   const form = el('form', null, 'sc-editor');
-  // 文件选择器独立于正文和封面字段，选择文件本身不会触发草稿保存。
-  let uploadInput, applyUpload, refreshCover;
-  if (section === 'articles') {
-    uploadInput = el('input');
-    uploadInput.type = 'file';
-    uploadInput.accept = 'image/jpeg,image/png,image/gif,image/webp,.jpg,.jpeg,.png,.gif,.webp';
-    uploadInput.hidden = true;
-    uploadInput.addEventListener('change', receiveFile);
-    form.append(uploadInput);
-  }
+  let coverField;
   const header = el('header', null, 'sc-editor-head');
   const name = el('h1');
   const savedState = el('p', '', 'sc-saved-state');
   savedState.setAttribute('role', 'status');
-  const back = link('← 返回' + spec.heading, listUrl(section, !!record.deletedAt || query.get('inTrash') === 'true', Number(query.get('page')) || 1), 'sc-back');
+  let returnPage = listPage(query);
+  let previousShelf = query.get('from') || (query.get('inTrash') === 'true' ? 'trash' : null);
+  const returnFilters = readArticleFilters(query);
+  const back = link('← 返回' + spec.heading, listUrl(section, !!record.deletedAt || query.get('inTrash') === 'true', returnPage), 'sc-back');
+  function syncArticleLocation() {
+    const shelf = articleShelf(record);
+    if (previousShelf && previousShelf !== shelf) returnPage = 1;
+    previousShelf = shelf;
+    back.href = articleListUrl(shelf, returnPage, returnFilters);
+    back.textContent = '← 返回' + articleShelfTitles[shelf];
+    ctx.setArticleShelf(shelf);
+    const address = articleEditorUrl(record.id || 'new', shelf, returnPage, returnFilters);
+    // Back/Forward changes the URL before the old editor finishes its leave-time save.
+    if (address !== editorAddress && location.pathname + location.search === editorAddress) {
+      replace(address);
+      editorAddress = address;
+    }
+  }
+  if (section === 'articles') syncArticleLocation();
   const headerWords = el('div');
   headerWords.append(back, name);
   header.append(headerWords, savedState);
@@ -335,7 +547,7 @@ async function renderEditor(root, ctx) {
   settings.append(propertiesHeading);
   const keys = [spec.title, ...(section === 'tools' ? [] : ['summary']), spec.body, ...spec.metadata];
   const controls = {};
-  let updatePreview;
+  let bodyEditor, surface, bodyUploading = false;
   for (const key of keys) {
     const { wrapper, control } = createField(key, record, section, categories);
     controls[key] = control;
@@ -348,27 +560,31 @@ async function renderEditor(root, ctx) {
         control.dispatchEvent(new Event('input', { bubbles: true }));
       };
       group.append(control);
-      if (uploadInput) {
+      if (section === 'articles' && key === 'coverMediaId') {
         group.classList.add('sc-cover-field');
-        group.append(button('上传封面', () => selectFile(choose), 'sc-media-button'));
+        coverField = addCoverDrop(wrapper, control, file => uploadCover(file, choose));
       }
       group.append(button('从媒体库选择', () => showMediaPicker(root, ctx, key, choose), 'sc-media-button'));
       wrapper.append(group);
-      if (uploadInput) {
-        const cover = el('img', null, 'sc-cover-preview');
-        cover.alt = '当前文章封面';
-        refreshCover = () => {
-          const src = /^[1-9]\d*$/.test(control.value) ? '/media/' + control.value : '';
-          cover.hidden = !src;
-          if (src && cover.getAttribute('src') !== src) cover.src = src;
-          if (!src) cover.removeAttribute('src');
-        };
-        control.addEventListener('input', refreshCover);
-        wrapper.append(cover);
-      }
     }
     if (key === spec.body) {
-      // 在打开系统文件选择器或媒体库前记下选区，两种方式都插入到原光标位置。
+      if (section === 'articles') {
+        surface = createInlineMediaEditor(control, {
+          signal,
+          uploadFile: file => uploadArticleBodyMedia(api, signal, file),
+          onError: message => note(message, true),
+          onBusyChange(active) {
+            bodyUploading = active;
+            if (signal.aborted) return;
+            refreshActions();
+            schedule();
+          }
+        });
+        bodyEditor = addMarkdownPreview(wrapper, control,
+          () => showMediaPicker(root, ctx, 'body', surface.captureInsert()), surface);
+        continue;
+      }
+      // 作品和工具仍使用 Markdown 文本编辑，在打开媒体库前记住选区。
       function insertAtSelection() {
         const start = control.selectionStart, end = control.selectionEnd;
         return media => {
@@ -379,12 +595,12 @@ async function renderEditor(root, ctx) {
           return control;
         };
       }
-      updatePreview = addMarkdownPreview(wrapper, control,
-        () => showMediaPicker(root, ctx, 'body', insertAtSelection()),
-        uploadInput ? () => selectFile(insertAtSelection()) : null);
+      bodyEditor = addMarkdownPreview(wrapper, control,
+        () => showMediaPicker(root, ctx, 'body', insertAtSelection()));
     }
   }
   const report = el('p', '', 'sc-report');
+  const discussionSetting = section === 'articles' ? commentSetting(settings, ctx) : null;
   report.setAttribute('role', 'status');
   const conflict = el('div', null, 'sc-conflict');
   conflict.hidden = true;
@@ -395,19 +611,21 @@ async function renderEditor(root, ctx) {
   form.append(header, grid, footer);
   root.replaceChildren(form);
   let revision = 0, savedRevision = 0, pending, timer, locked = false, blocked = false, generatedSlug;
+  let reading = false;
+  const fullPreview = section === 'articles' ? articlePreviewButton({
+    signal,
+    readArticle: () => ({ ...record, ...payload() }),
+    readSettings: previewSignal => api('/settings', { signal: previewSignal }),
+    onOpenChange(open) {
+      reading = open;
+      if (open) clearTimeout(timer);
+      else schedule();
+    }
+  }) : null;
 
-  function selectFile(onReady) {
-    if (locked || blocked || record.deletedAt) return;
-    applyUpload = onReady;
-    uploadInput.value = '';
-    uploadInput.click();
-  }
-  async function receiveFile() {
-    const file = uploadInput.files[0];
-    const apply = applyUpload;
-    applyUpload = null;
-    if (!file || !apply || locked || blocked || record.deletedAt) return;
-    let returnFocus;
+  async function uploadCover(file, apply) {
+    if (!file || locked || blocked || bodyUploading || record.deletedAt) return;
+    let endPreview;
     locked = true;
     clearTimeout(timer);
     refreshActions();
@@ -415,18 +633,21 @@ async function renderEditor(root, ctx) {
       if (pending && !await pending) return;
       if (signal.aborted) return;
       note('正在上传「' + file.name + '」…');
-      const media = await uploadArticleImage(api, signal, file);
+      const media = await uploadArticleImage(api, signal, file, () => { endPreview = coverField.preview(file); });
       if (signal.aborted) return;
-      returnFocus = apply(media);
-      note('已添加「' + media.name + '」。');
+      apply(media);
+      note('已选用「' + media.name + '」作为封面。');
     } catch (error) {
-      if (!signal.aborted) note(error.message, true);
+      if (!signal.aborted) {
+        coverField.feedback.textContent = error.message;
+        note(error.message, true);
+      }
     } finally {
+      endPreview?.();
       locked = false;
       if (!signal.aborted) {
         refreshActions();
         schedule();
-        returnFocus?.focus({ preventScroll: true });
       }
     }
   }
@@ -441,29 +662,37 @@ async function renderEditor(root, ctx) {
   function statusLine() {
     const state = [statusOf(record)];
     if (record.id) state.push('版本 ' + record.version);
-    state.push(pending || locked ? '正在提交…' : dirty() ? '有未保存修改' : record.id ? '已保存' : '尚未保存');
+    state.push(bodyUploading ? '媒体上传中…' : pending || locked ? '正在提交…' : dirty() ? '有未保存修改' : record.id ? '已保存' : '尚未保存');
     savedState.textContent = state.join(' · ');
   }
   function refreshActions() {
+    discussionSetting?.show(record.id, !!record.deletedAt, record.status);
     name.textContent = (record.id ? '编辑' : '新建') + spec.name;
-    refreshCover?.();
+    coverField?.refresh();
+    surface?.setReadOnly(!!record.deletedAt || locked || blocked);
     controls.slug.required = !!record.id || section !== 'articles';
     for (const field of Object.values(controls)) {
       if (field.matches('select')) field.disabled = !!record.deletedAt;
       else field.readOnly = !!record.deletedAt;
     }
     for (const picker of form.querySelectorAll('.sc-media-button')) picker.disabled = !!record.deletedAt;
+    bodyEditor.setUploading(bodyUploading, !!record.deletedAt);
+    if (coverField) coverField.zone.disabled = !!record.deletedAt || bodyUploading || locked || blocked;
     const actionsForState = record.deletedAt ? [['restore', '恢复']] : [
       ['save', record.id ? '保存修改' : '保存草稿'],
       record.status === 'PUBLISHED' ? ['offline', '下线'] : ['publish', record.status === 'OFFLINE' ? '重新发布' : '发布'],
       ...(record.id ? [['trash', '移入回收站']] : [])
     ];
     actions.replaceChildren();
+    if (fullPreview) {
+      fullPreview.disabled = bodyUploading || locked;
+      actions.append(fullPreview);
+    }
     for (const [action, caption] of actionsForState) {
       const primary = action === 'save' || action === 'restore';
       const control = button(caption, () => perform(action), primary ? 'st-btn st-primary' : 'st-btn');
       if (action === 'trash') control.classList.add('sc-danger');
-      control.disabled = locked || blocked;
+      control.disabled = locked || blocked || bodyUploading;
       actions.append(control);
     }
     const href = publicUrl(section, record);
@@ -486,8 +715,9 @@ async function renderEditor(root, ctx) {
     }
     record = updated;
     savedRevision = generation;
-    if (wasNew) refreshAddress();
-    updatePreview();
+    if (section === 'articles') syncArticleLocation();
+    else if (wasNew) refreshAddress();
+    bodyEditor.sync();
     refreshActions();
   }
   function normalized(value) { return JSON.stringify(value ?? null); }
@@ -533,8 +763,9 @@ async function renderEditor(root, ctx) {
           retained ||= retain && normalized(local[key]) !== normalized(latest[key]);
         }
         record = latest; revision++; savedRevision = retained ? revision - 1 : revision;
+        if (section === 'articles') syncArticleLocation();
         blocked = false; conflict.hidden = true;
-        updatePreview(); refreshActions();
+        bodyEditor.sync(); refreshActions();
         note(retained ? '合并内容已保留，请保存修改。' : '已读取服务器版本。');
       });
       conflict.replaceChildren(heading, compare, adopt);
@@ -555,7 +786,7 @@ async function renderEditor(root, ctx) {
   }
   function save(automatic) {
     if (pending) return pending;
-    if (blocked || record.deletedAt) return Promise.resolve(false);
+    if (blocked || bodyUploading || record.deletedAt) return Promise.resolve(false);
     if (record.id && !dirty()) return Promise.resolve(true);
     if (!(automatic ? form.checkValidity() : form.reportValidity())) {
       note('请检查投递设置中的字段格式。', true);
@@ -594,14 +825,14 @@ async function renderEditor(root, ctx) {
   function draft() { return section === 'articles' && record.id && record.status === 'DRAFT' && !record.deletedAt; }
   function schedule() {
     clearTimeout(timer);
-    if (!draft() || blocked || locked || !dirty()) return;
+    if (!draft() || blocked || locked || bodyUploading || reading || !dirty()) return;
     timer = setTimeout(async () => {
       if (pending) await pending;
-      if (!signal.aborted && !locked && !blocked && dirty() && draft()) await save(true);
+      if (!signal.aborted && !locked && !blocked && !bodyUploading && !reading && dirty() && draft()) await save(true);
     }, 1100);
   }
   async function perform(action) {
-    if (locked || blocked) return;
+    if (locked || blocked || bodyUploading) return;
     clearTimeout(timer);
     if (action === 'trash' || action === 'offline') {
       const prompt = action === 'trash' ? '将这条内容移入回收站？' : '下线后访客将无法打开此内容。继续下线？';
@@ -617,7 +848,7 @@ async function renderEditor(root, ctx) {
         // 已公开文章在保存时即对访客生效；草稿则等到作者点击发布再确认。
         if (record.status === 'PUBLISHED' && dirty() && !await allowPublicMedia()) return;
         if (!await save(false)) return;
-        if (action === 'save') { note('修改已保存。'); return; }
+        if (action === 'save') { note(draft() ? '草稿已存入草稿箱。' : '修改已保存。'); return; }
         if (!await allowPublicMedia()) return;
       }
       const updated = await api(path + '/' + record.id + '/' + action, { method: 'POST', body: { version: record.version }, signal });
@@ -625,7 +856,7 @@ async function renderEditor(root, ctx) {
       accept(updated, null, revision);
       note({ publish: '已' + (updated.visibility === 'PRIVATE' ? '私密定稿。' : '发布。'), offline: '内容已下线。',
         trash: '已移入回收站。', restore: '内容已恢复。' }[action]);
-      back.href = listUrl(section, !!updated.deletedAt);
+      if (section !== 'articles') back.href = listUrl(section, !!updated.deletedAt);
     } catch (error) { await failed(error); }
     finally { locked = false; if (!signal.aborted) refreshActions(); }
   }
@@ -643,8 +874,9 @@ async function renderEditor(root, ctx) {
     schedule();
   });
   form.addEventListener('submit', event => { event.preventDefault(); perform('save'); });
-  onDirty(() => dirty() || locked || !!pending);
+  onDirty(() => dirty() || locked || bodyUploading || !!pending);
   onLeave(async () => {
+    if (bodyUploading) { note('请等待媒体上传结束。'); return false; }
     if (locked) { note('请等待当前提交结束。'); return false; }
     clearTimeout(timer);
     if (pending) await pending;

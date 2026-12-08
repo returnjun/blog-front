@@ -81,19 +81,40 @@ season-switch {
 }
 
 .visitor-actions { display: flex; align-items: center; gap: 10px; }
-@media (min-width: 701px) and (max-width: 1040px) {
+.reader-account {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px;
+  min-height: 32px; padding-inline: 5px; border-radius: 6px;
+  color: var(--quiet); font-size: 12px; white-space: nowrap;
+}
+.reader-account .icon { width: 15px; height: 15px; }
+.reader-account:hover, .reader-account[aria-current="page"] { color: var(--green); background: var(--tint); }
+.site-header .site-nav a { white-space: nowrap; }
+@media (max-width: 1140px) {
+  .reader-account { width: 36px; min-height: 36px; padding: 0; }
+  .reader-account span { display: none; }
+}
+@media (min-width: 851px) and (max-width: 1140px) {
   .visitor-actions .search-trigger { width: 38px; height: 38px; padding: 0; }
   .visitor-actions .search-trigger span, .visitor-actions .search-trigger kbd { display: none; }
-  .site-header:has(.visitor-actions) .topbar { gap: 8px; }
+  .topbar:has(> .visitor-actions) { gap: 8px; }
+  .site-header .site-nav { gap: 1px; }
+  .site-header .site-nav a { padding-inline: 8px; }
 }
-@media (max-width: 700px) {
+@media (min-width: 701px) and (max-width: 850px) {
+  .topbar:has(> .visitor-actions) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-top: 8px; }
+  .site-header .site-nav { grid-column: 1 / -1; justify-content: space-between; padding-bottom: 7px; }
+}
+@media (max-width: 850px) {
   .visitor-actions { grid-area: 1 / 2; gap: 6px; }
   .visitor-actions .search-trigger { width: 36px; height: 36px; padding: 0; }
   .visitor-actions .search-trigger span, .visitor-actions .search-trigger kbd { display: none; }
-  .season-choice { padding-inline: 6px; }
+  .visitor-actions .season-choice { padding-inline: 6px; }
+}
+@media (max-width: 389px) {
+  .visitor-actions { gap: 4px; }
+  .visitor-actions .season-choice { font-size: 0; gap: 0; min-width: 25px; }
 }
 @media (max-width: 360px) {
-  .visitor-actions { gap: 4px; }
   .season-options { gap: 1px; padding: 2px; }
   .season-choice { gap: 3px; padding-inline: 4px; }
   .season-symbol { width: 15px; height: 15px; }

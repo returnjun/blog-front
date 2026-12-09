@@ -1,0 +1,75 @@
+.im-editor {
+  min-width: 0;
+  min-height: 300px;
+  padding: 12px 14px;
+  border: 1px solid var(--st-control-line);
+  border-radius: 7px;
+  background: var(--st-control);
+  color: var(--ink);
+}
+.im-editor:focus-within { border-color: var(--green); }
+.im-editor.im-dragover { outline: 2px dashed var(--green); outline-offset: -4px; }
+.sc-field .im-editor .im-text {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 1.8em;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.im-text:not(:only-child):not(:focus)::placeholder { color: transparent; }
+.sc-field .im-editor .im-text:only-child { min-height: 255px; }
+.im-card {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 10px 0;
+}
+.im-card > :is(img, video) {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 26rem;
+  justify-self: center;
+  border-radius: 5px;
+  object-fit: contain;
+}
+.im-caption-row { display: flex; align-items: center; gap: 8px; }
+.sc-field .im-caption {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--quiet);
+  font-size: .85rem;
+  padding: 4px 6px;
+}
+.sc-field .im-caption:focus { border-color: var(--st-control-line); color: var(--ink); }
+.im-remove {
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--quiet);
+  font: inherit;
+  font-size: .78rem;
+}
+.im-remove:hover { color: var(--red); text-decoration: underline; }
+.im-upload-state { color: var(--quiet); font-size: .8rem; }
+.sc-preview .article-media { margin: 1.3em 0; text-align: center; }
+.sc-preview .article-media :is(img, video) { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.sc-preview .article-media figcaption { margin-top: .4em; font-size: .85rem; color: var(--quiet); }
+@media (max-width: 740px) {
+  .im-editor { min-height: 210px; padding: 10px; }
+  .sc-field .im-editor .im-text:only-child { min-height: 175px; }
+  .im-card > :is(img, video) { max-height: 50vh; }
+}

@@ -4,6 +4,7 @@ import {
   itemTitle, media, itemMeta, tags, formatFor
 } from './catalog-elements.js';
 import { trackPublicPage } from './analytics.js';
+import { mountReadingTools } from './article-reading-tools.js';
 
 function stamp(mark) {
   const box = node('span', 'cat-stamp');
@@ -203,7 +204,15 @@ async function detail(view, section, slug, about, settings, signal, navigate) {
     articleStats.title = '阅读量按浏览器在 30 分钟内去重；本文在线为最近 90 秒的活跃访客';
   }
   const article = renderArticleLetter(item, { section, about, settings, readership: articleStats });
-  view.replaceChildren(article);
+  if (article.classList.contains('reading-letter')) {
+    view.classList.add('reading-page');
+    const layout = node('div', 'reading-layout');
+    layout.append(article);
+    view.replaceChildren(layout);
+    mountReadingTools(view, layout, article, signal);
+  } else {
+    view.replaceChildren(article);
+  }
   trackPublicPage(signal, articleStats ? { slug: item.slug, articleStats } : undefined);
   document.title = itemTitle(item) + (settings?.site_name ? ' · ' + settings.site_name : '');
   if (section === 'articles') {

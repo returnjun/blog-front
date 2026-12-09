@@ -42,6 +42,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .skip:focus { top: 10px; }
 #main:focus { outline: none; }
 .site-header { border-bottom: 1px solid var(--line); background: var(--paper); }
+.site-header--pinned { position: sticky; top: 0; z-index: 8; }
+html:has(.site-header--pinned) { scroll-padding-top: var(--site-header-height, 0px); }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 77px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .brand strong, .brand small { display: block; }

@@ -1,6 +1,24 @@
 (() => {
   const key = 'kasukabe:season';
+  const motionKey = 'kasukabe:ambient-motion';
   const root = document.documentElement;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let motion = 'playing';
+
+  function readMotion() {
+    try { motion = localStorage.getItem(motionKey) === 'paused' ? 'paused' : 'playing'; }
+    catch { /* Keep the choice in memory. */ }
+  }
+
+  function syncMotion() {
+    const playing = !reduced.matches && motion === 'playing';
+    root.dataset.ambientMotion = playing ? 'playing' : 'paused';
+    for (const button of document.querySelectorAll('season-switch .ambient-toggle')) {
+      button.setAttribute('aria-pressed', String(playing));
+      button.disabled = reduced.matches;
+      button.title = reduced.matches ? '已跟随系统减少动态效果' : playing ? '暂停背景动画' : '播放背景动画';
+    }
+  }
 
   function savedSeason() {
     try { return localStorage.getItem(key); }
@@ -19,6 +37,8 @@
 
   // Apply the preference before the browser paints either the blog or the studio.
   showSeason(savedSeason());
+  readMotion();
+  syncMotion();
 
   class SeasonSwitch extends HTMLElement {
     connectedCallback() {
@@ -50,14 +70,29 @@
         try { localStorage.setItem(key, value); }
         catch { /* The choice still applies to this page when storage is disabled. */ }
       });
-      this.append(choices);
+      const motionButton = document.createElement('button');
+      motionButton.className = 'ambient-toggle';
+      motionButton.type = 'button';
+      motionButton.setAttribute('aria-label', '背景动态');
+      motionButton.addEventListener('click', () => {
+        motion = motion === 'playing' ? 'paused' : 'playing';
+        try { localStorage.setItem(motionKey, motion); } catch { /* This tab still updates. */ }
+        syncMotion();
+      });
+      this.append(choices, motionButton);
+      syncMotion();
     }
   }
   customElements.define('season-switch', SeasonSwitch);
   window.addEventListener('storage', event => {
     if (event.key === key || event.key === null) showSeason(savedSeason());
+    if (event.key === motionKey || event.key === null) { readMotion(); syncMotion(); }
   });
   window.addEventListener('pageshow', event => {
-    if (event.persisted) showSeason(savedSeason());
+    if (event.persisted) { showSeason(savedSeason()); readMotion(); syncMotion(); }
   });
+  reduced.addEventListener('change', syncMotion);
+  const syncVisibility = () => root.toggleAttribute('data-sky-hidden', document.hidden);
+  syncVisibility();
+  document.addEventListener('visibilitychange', syncVisibility);
 })();

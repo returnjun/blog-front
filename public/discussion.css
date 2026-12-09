@@ -1,0 +1,47 @@
+/* 读者账户与后台审核沿用站点的纸色、边框和季节配色。 */
+.rd-panel {
+  padding: clamp(20px, 4vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--paper);
+}
+.rd-account { width: min(92%, 480px); margin: clamp(26px, 6vw, 72px) auto; }
+.rd-account h1, .rd-thread h2, .rd-moderation h1 { margin: 0 0 18px; }
+.rd-account > .rd-link, .rd-account > .rd-button { display: inline-block; margin: 8px 14px 0 0; }
+.rd-thread { width: 100%; max-width: 880px; margin: 24px auto 0; scroll-margin-top: 20px; }
+.rd-form { display: grid; justify-items: start; gap: 15px; }
+.rd-form label { display: grid; gap: 7px; font-weight: 650; width: 100%; }
+.rd-form input, .rd-form textarea {
+  width: 100%; padding: 10px 12px; background: var(--field); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 7px; font: inherit;
+}
+.rd-form textarea { resize: vertical; min-height: 76px; }
+.rd-button, .rd-tab {
+  font: inherit; font-weight: 650; border: 1px solid var(--line); border-radius: 7px;
+  padding: 7px 13px; color: var(--green); background: var(--field); cursor: pointer;
+}
+.rd-primary, .rd-tab[aria-pressed=true] { color: var(--paper); background: var(--green); border-color: var(--green); }
+.rd-primary:hover { background: var(--button-hover); }
+.rd-button:disabled, .rd-text-button:disabled { opacity: .6; cursor: wait; }
+.rd-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 15px; margin: 12px 0; }
+.rd-link, .rd-text-button { color: var(--green); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.rd-link[aria-current=page] { font-weight: 800; }
+.rd-text-button { padding: 3px 0; border: 0; background: transparent; cursor: pointer; }
+.rd-comment { padding: 14px 0; border-top: 1px solid var(--line); }
+.rd-comment header { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: baseline; }
+.rd-comment > a { display: inline-block; margin-bottom: 8px; }
+.rd-comment header strong, .rd-account h2, .rd-account p { overflow-wrap: anywhere; }
+.rd-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.rd-meta, .rd-status, .rd-comment time { font-size: .9rem; color: var(--quiet); }
+.rd-feedback { margin: 6px 0; color: var(--green); overflow-wrap: anywhere; }
+.rd-feedback:empty { margin: 0; }
+.rd-setting { margin: 14px 0; }
+.rd-setting:empty { display: none; }
+.rd-reader-admin { margin-top: 18px; }
+.rd-reader-admin summary { cursor: pointer; font-weight: 700; }
+.rd-reader-admin .rd-form { margin-top: 16px; max-width: 32rem; }
+.rd-reader-admin .rd-meta { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .site-nav { overflow-x: auto; justify-content: flex-start; }
+  .site-nav a { flex: none; white-space: nowrap; }
+}

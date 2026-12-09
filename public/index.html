@@ -12,12 +12,17 @@
   <link rel="stylesheet" href="/weather-card.css">
   <link rel="stylesheet" href="/catalog.css">
   <link rel="stylesheet" href="/discussion.css">
+  <link rel="stylesheet" href="/article-reading.css">
+  <link rel="stylesheet" href="/article-reading-tools.css">
   <link rel="stylesheet" href="/season.css">
+  <link rel="stylesheet" href="/ambient-sky.css">
+  <script defer src="/ambient-sky.js"></script>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
+  <postal-sky class="ambient-sky" aria-hidden="true" inert></postal-sky>
   <a class="skip" href="#main">跳到正文</a>
-  <header class="site-header">
+  <header class="site-header site-header--pinned">
     <div class="wrap topbar">
       <a class="brand" href="/" aria-label="春日部邮局首页">
         <img src="/assets/mailbox.svg" width="41" height="48" alt="">
@@ -40,10 +45,12 @@
     </div>
   </header>
   <main id="main" tabindex="-1"></main>
-  <footer class="site-footer"><div class="wrap footer-inner">
-    <span><img src="/assets/mailbox.svg" alt="" width="21" height="26">春日部邮局</span>
-    <small id="site-online" title="最近 90 秒内浏览公开页面的活跃访客" hidden></small>
-    <a href="/admin/"><svg class="icon"><use href="/icons.svg#pen"/></svg>站主写作台</a>
+  <footer class="site-footer"><div class="wrap footer-frame">
+    <div class="footer-inner">
+      <span><img src="/assets/mailbox.svg" alt="" width="21" height="26">春日部邮局</span>
+      <small id="site-online" title="最近 90 秒内浏览公开页面的活跃访客" hidden></small>
+      <a href="/admin/"><svg class="icon"><use href="/icons.svg#pen"/></svg>站主写作台</a>
+    </div>
   </div></footer>
   <dialog id="search-dialog" aria-labelledby="search-heading">
     <div class="dialog-head"><h2 id="search-heading">搜索文章</h2><button type="button" class="dialog-close" aria-label="关闭搜索"><svg class="icon"><use href="/icons.svg#close"/></svg></button></div>

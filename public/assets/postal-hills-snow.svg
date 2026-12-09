@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 240" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="snowfield" x2="0" y2="1">
+      <stop stop-color="#f8fcff"/>
+      <stop offset="1" stop-color="#d9e8f2"/>
+    </linearGradient>
+    <g id="fir" stroke-linejoin="round">
+      <path stroke="#879fa9" stroke-width="4" d="M0-23V0"/>
+      <path fill="#91b3ba" d="M0-79Q-8-57-18-45L-11-45L-23-29L-15-29L-27-12Q0-6 27-12L15-29L23-29L11-45L18-45Z"/>
+      <path fill="#d8e8ed" d="M-21-15L-10-30L-16-30L-5-47L-11-47L0-78L4-49L2-41L7-33L4-24L11-13Q0-10-21-15Z"/>
+      <path fill="#fbfdff" d="M-18-45Q-10-59-4-79Q0-86 4-79L18-45Q13-41 7-46Q0-43-5-48Q-12-42-18-45ZM-23-29L-13-44Q-4-42 2-45L12-43L23-29Q16-26 10-30Q2-25-4-30Q-15-24-23-29ZM-27-13L-18-26Q-6-28 0-25Q6-29 16-26L27-13Q18-9 13-14Q4-11-1-15Q-9-11-15-15Q-19-12-27-13Z"/>
+    </g>
+    <path id="sprig" stroke="#92afbe" stroke-linecap="round" stroke-width="1.7" fill="none" d="M0 0l-1-11m0 8-5-5m6 6 5-6"/>
+  </defs>
+  <path fill="#ccdeef" d="M0 59C97 31 152 54 239 101S438 111 543 137S831 171 1007 147C1153 119 1284 91 1385 109C1457 119 1521 42 1600 34V240H0Z"/>
+  <path fill="#ebf3fa" d="M0 52Q90 22 189 72Q239 100 265 109C174 94 174 68 81 74Q100 65 104 61Q75 57 56 67L51 59L0 75ZM1282 103Q1393 102 1444 87Q1548 33 1600 28V46Q1563 49 1546 63L1548 55Q1516 70 1473 89L1495 85Q1427 119 1282 103Z"/>
+  <path fill="#bcd3e4" d="M0 101C89 109 172 62 249 92S400 115 471 133C643 176 808 155 997 166S1254 119 1352 121S1518 80 1600 82V240H0Z"/>
+  <path fill="#e5eff7" d="M0 116C134 96 192 122 253 146S419 116 575 144Q852 204 1098 159C1337 133 1410 149 1600 88V240H0Z"/>
+  <use href="#fir" transform="translate(18 139) scale(.91)"/>
+  <use href="#fir" transform="translate(44 145) scale(.55)"/>
+  <use href="#fir" transform="translate(1465 158) scale(.65)"/>
+  <use href="#fir" transform="translate(1576 137) scale(.84)"/>
+  <path fill="#cfdfed" d="M0 127Q10 124 37 134Q44 122 68 139Q105 121 138 144L229 181H0ZM1392 164Q1423 125 1454 147Q1483 117 1500 133Q1527 103 1554 117Q1582 94 1600 102V180H1392Z"/>
+  <path fill="url(#snowfield)" d="M0 137C138 155 244 132 356 153C608 186 877 172 1029 165S1394 183 1600 113V240H0Z"/>
+  <path fill="#d4e5f1" d="M1600 142C1510 192 1326 175 1267 208Q1243 220 1252 240H1162Q1182 191 1346 180C1438 174 1528 161 1600 133Z"/>
+
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path fill="none" stroke="#b4cbd9" stroke-width="5" d="M113 147Q160 147 232 152M113 156Q155 155 232 161"/>
+    <path fill="none" stroke="#a7c1d1" stroke-width="5" d="M120 164v-23m31 24v-23m29 24v-23m26 24v-22m23 23v-20"/>
+    <path fill="none" stroke="#fbfdff" stroke-width="4.5" d="M113 144Q160 144 232 149M118 140h4m27 1h4m25 1h4m22 2h4m19 2h4"/>
+    <g transform="translate(78 163)">
+      <ellipse fill="#c8dce9" cx="4" cy="1" rx="22" ry="2.9"/>
+      <path stroke="#8b8e95" stroke-width="5" d="M0-18V0"/>
+      <path fill="#b85b59" stroke="#a85a5b" stroke-width="1.1" d="M-13-18V-42C-13-58 13-58 13-42V-18Q13-15 10-15H-10Q-13-15-13-18Z"/>
+      <path fill="#d47a70" d="M-12-41Q-12-51-2-53Q5-53 6-43L5-18H-12Z"/>
+      <rect x="-15" y="-45" width="30" height="5" rx="2.5" fill="#cf7069" stroke="#a85959"/>
+      <path stroke="#874c4d" stroke-width="3" d="M-8-35H8"/>
+      <path stroke="#fff6e3" stroke-width="1.8" d="M-5-28H5M-5-25H5M0-25v5"/>
+      <path fill="#fafdff" stroke="#d5e5ef" d="M-15-46Q-17-51-11-53Q-7-60 1-57Q11-58 13-51Q18-50 15-45Q9-44 5-46Q0-44-3-46Q-4-40-7-42Q-8-45-15-46Z"/>
+      <path fill="#fff" d="M-11-12Q-7-19-3-17Q0-20 6-17Q13-20 14-14Z"/>
+    </g>
+    <ellipse cx="1536" cy="159" rx="34" ry="4" fill="#c6dbe8"/>
+    <use href="#fir" transform="translate(1530 157) scale(1.18)"/>
+    <use href="#fir" transform="translate(1559 164) scale(.59)"/>
+  </g>
+  <path fill="#dae9f4" d="M0 168Q98 165 232 198T467 227L612 240H0ZM1225 240Q1323 210 1452 197T1600 166V240Z"/>
+  <path fill="#f6fbff" d="M0 168Q44 154 101 172Q152 174 221 197Q138 182 105 180T0 179ZM1403 208Q1496 194 1600 164V173Q1550 194 1403 208Z"/>
+  <use href="#sprig" x="27" y="174"/><use href="#sprig" x="116" y="183"/>
+  <use href="#sprig" x="1497" y="172"/><use href="#sprig" x="1584" y="168"/>
+  <g fill="#c5dbe8">
+    <ellipse cx="28" cy="198" rx="5" ry="2"/><ellipse cx="46" cy="207" rx="5.5" ry="2"/>
+    <ellipse cx="78" cy="210" rx="6" ry="2.4"/><ellipse cx="98" cy="222" rx="6" ry="2.4"/>
+    <ellipse cx="1462" cy="168" rx="4.5" ry="1.6"/><ellipse cx="1444" cy="176" rx="5" ry="1.8"/>
+    <ellipse cx="1415" cy="175" rx="5.5" ry="2"/><ellipse cx="1389" cy="184" rx="6" ry="2"/>
+  </g>
+</svg>

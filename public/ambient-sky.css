@@ -1,0 +1,140 @@
+/* Keep the moving scenery below every page, including fixed controls and native dialogs. */
+body { isolation: isolate; }
+.ambient-sky {
+  --hills: url('/assets/postal-hills-sun.svg');
+  --cloud: #fffdf3;
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  user-select: none;
+  background:
+    radial-gradient(#637d7920 .55px, transparent .85px) 0 0 / 8px 8px,
+    linear-gradient(176deg, #c4e4ed, #e2efe9 49%, #f7f1d9 88%);
+}
+[data-season="snow"] .ambient-sky {
+  --hills: url('/assets/postal-hills-snow.svg');
+  --cloud: #f4f9fc;
+  background:
+    radial-gradient(#69819a1c .55px, transparent .85px) 0 0 / 8px 8px,
+    linear-gradient(165deg, #c3d9e9, #dfebf5 49%, #edf3f6 82%);
+}
+.ambient-sky span { position: absolute; display: block; }
+.ambient-sun {
+  top: 16%;
+  right: 8%;
+  width: clamp(46px, 5.3vw, 92px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff1ad;
+  box-shadow: 0 0 0 7px #fff3c744, 0 0 0 18px #fff4ce29;
+}
+.ambient-cloud {
+  width: clamp(92px, 11vw, 184px);
+  aspect-ratio: 4.3;
+  border-radius: 60% 65% 27% 38% / 90% 100% 35% 48%;
+  color: var(--cloud);
+  background: currentColor;
+  box-shadow: 0 3px 0 #61877814;
+}
+.ambient-cloud::before, .ambient-cloud::after {
+  content: '';
+  position: absolute;
+  bottom: 15%;
+  left: 15%;
+  width: 43%;
+  aspect-ratio: 1.2;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ambient-cloud::after { left: 48%; bottom: 1%; width: 37%; aspect-ratio: 1.45; }
+.ambient-cloud-west { left: 3%; top: 25%; --drift: 102px; --period: 32s; --offset: -7s; }
+.ambient-cloud-east { right: 1%; top: 41%; width: clamp(115px, 14vw, 205px); --drift: -83px; --period: 41s; --offset: -15s; }
+.ambient-cloud-far { left: 11%; top: 68%; width: clamp(56px, 6vw, 94px); opacity: .8; --drift: -50px; --period: 25s; --offset: -13s; }
+.ambient-plane { top: 47%; left: 10%; color: #67877d; }
+.ambient-plane svg {
+  display: block;
+  width: 27px;
+  aspect-ratio: 1;
+  fill: #fffbed;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ambient-landscape { inset: auto 0 0; height: min(31vh, 18vw); background: var(--hills) center bottom / 100% auto no-repeat; }
+.ambient-sky .ambient-snowfall { display: none; inset: 0; }
+[data-season="snow"] .ambient-snowfall { display: block; }
+[data-season="snow"] :is(.ambient-sun, .ambient-plane) { display: none; }
+[data-season="snow"] .ambient-cloud { opacity: .69; }
+.ambient-flake {
+  top: var(--still-y);
+  left: var(--x);
+  width: var(--size);
+  height: var(--size);
+  color: #fff;
+}
+.ambient-flake:empty { border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #8ca5bd55; }
+.ambient-flake svg { width: 100%; height: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 2; }
+
+season-switch { align-items: center; gap: 3px; }
+.ambient-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--green);
+  background: var(--paper);
+}
+.ambient-toggle::before { content: ''; width: 8px; height: 10px; box-sizing: border-box; border-inline: 2.5px solid currentColor; }
+.ambient-toggle[aria-pressed="false"]::before {
+  width: 0; height: 0; border: solid transparent; border-width: 5px 0 5px 8px; border-left-color: currentColor;
+}
+.ambient-toggle:hover:enabled { background: var(--tint); }
+.ambient-toggle:disabled { opacity: .55; cursor: default; }
+
+@media (max-width: 700px) {
+  .ambient-sun { top: 112px; right: 4%; width: 43px; }
+  .ambient-cloud-west { top: 150px; left: -25px; --drift: 36px; }
+  .ambient-cloud-east { top: 49%; right: -62px; --drift: -24px; }
+  .ambient-cloud-far { left: -17px; top: 72%; --drift: 26px; }
+  .ambient-plane { left: -5px; top: 36%; }
+  .ambient-landscape { height: 90px; background-size: max(100%, 580px) auto; background-position: 9% bottom; }
+  .ambient-flake:nth-child(n+15) { display: none; }
+  /* Give the opening of the letter a little sky; its text stays on solid paper. */
+  .reading-page { margin-top: 48px; }
+}
+@media (max-width: 440px) {
+  .visitor-actions .season-choice { font-size: 0; gap: 0; min-width: 26px; }
+  .visitor-actions .ambient-toggle { width: 27px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ambient-cloud { animation: sky-cloud var(--period) ease-in-out var(--offset) infinite alternate; }
+  .ambient-plane { animation: sky-flight 20s ease-in-out -3s infinite; }
+  .ambient-flake { top: 0; animation: sky-snow var(--fall) linear var(--phase) infinite; }
+  @keyframes sky-cloud { from { transform: translateX(0); } to { transform: translateX(var(--drift)); } }
+  @keyframes sky-flight {
+    0%, 100% { transform: translate(-45px,18px) rotate(11deg); opacity: 0; }
+    15% { opacity: .85; }
+    50% { transform: translate(18px,-12px) rotate(19deg); opacity: .85; }
+    82%, 99% { transform: translate(83px,-34px) rotate(6deg); opacity: 0; }
+  }
+  @keyframes sky-snow {
+    from { transform: translate(0,-18px) rotate(-15deg); }
+    48% { transform: translate(var(--sway),48vh) rotate(30deg); }
+    to { transform: translate(0,102vh) rotate(63deg); }
+  }
+}
+:is([data-ambient-motion="paused"], [data-sky-hidden]) :is(.ambient-cloud, .ambient-plane, .ambient-flake),
+:is([data-ambient-motion="paused"], [data-sky-hidden]) .hero-picture::before { animation-play-state: paused; }
+@media (forced-colors: active), print {
+  .ambient-sky, .ambient-toggle { display: none; }
+}

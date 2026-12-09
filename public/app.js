@@ -3,6 +3,7 @@ import { siteDateFormatter } from './dates.js';
 import { trackPublicPage } from './analytics.js';
 
 const main = document.querySelector('#main');
+const header = document.querySelector('.site-header--pinned');
 const dialog = document.querySelector('#search-dialog');
 const searchInput = document.querySelector('#search-keyword');
 const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about|reader)?\/?$/;
@@ -10,6 +11,13 @@ const typeNames = { TECH: '技术', LIFE: '生活', DIARY: '日记', PAGE: '独�
 let currentPage;
 let settingsRequest;
 let displayedRoute;
+
+function measureHeader() {
+  const height = header.getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--site-header-height', height + 'px');
+}
+measureHeader();
+new ResizeObserver(measureHeader).observe(header);
 
 function settings() {
   settingsRequest ??= api('/settings').catch(() => {

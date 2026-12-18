@@ -11,8 +11,9 @@ function file(parts, filename, type = '') {
 }
 
 test('文章没有本地媒体引用时可以直接继续', async () => {
-  for (const bodyMarkdown of ['', '![远程图片](https://example.org/photo.jpg)', '普通文字 /media/abc']) {
-    assert.equal(await approvePublicArticleMedia(fetch, signal, { coverMediaId: null, bodyMarkdown }), true);
+  for (const bodyMarkdown of ['', '![远程图片](https://example.org/photo.jpg)', '普通文字 /media/abc',
+    '![外站同号](https://cdn.example.org/media/123)', '[附件](https://example.org/media/123.jpg)', '/media/123.jpg']) {
+    assert.deepEqual(await approvePublicArticleMedia(fetch, signal, { coverMediaId: null, bodyMarkdown }), []);
   }
 });
 

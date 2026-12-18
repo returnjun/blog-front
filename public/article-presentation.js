@@ -1,5 +1,6 @@
 import { node, icon, link, crumb, itemTitle, itemMeta, tags, media, formatFor } from './catalog-elements.js';
 import { renderArticleMarkdown } from './article-markdown.js';
+import { enableArticleImageViewer } from './article-image-viewer.js';
 
 function action(label, raw, localAllowed = false) {
   if (typeof raw !== 'string' || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return null;
@@ -88,5 +89,6 @@ export function renderArticleLetter(item, {
   const buttons = [action('查看源码', item.repositoryUrl), action('打开演示', item.demoUrl), action('进入工具', item.entryUrl, true)];
   for (const a of buttons) if (a) actions.append(a);
   if (actions.childElementCount) article.append(actions);
+  enableArticleImageViewer(article);
   return article;
 }

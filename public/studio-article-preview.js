@@ -28,28 +28,27 @@ function editorPosition(fallback) {
   };
 }
 
-// Keep the live editor in place. Reading a preview needs no article ID or save request.
-export function articlePreviewButton({ signal, readArticle, readSettings, onOpenChange }) {
-  const trigger = node('button', 'st-btn sc-preview-open', '预览整篇');
+// The list loads the saved article on demand, while the editor supplies its current unsaved text.
+export function articlePreviewButton({ signal, readArticle, readSettings, onOpenChange, fromList = false }) {
+  const trigger = node('button', 'st-btn sc-preview-open', fromList ? '浏览' : '预览整篇');
   trigger.type = 'button';
   trigger.setAttribute('aria-haspopup', 'dialog');
   let current;
   // A pointer click ordinarily focuses the button before "click", losing the active editor selection.
   trigger.addEventListener('pointerdown', event => {
-    if (event.button === 0) event.preventDefault();
+    if (!fromList && event.button === 0) event.preventDefault();
   });
   trigger.addEventListener('click', async () => {
     if (signal.aborted || current) return;
-    const article = readArticle();
     const restorePosition = editorPosition(trigger);
     const viewRequest = new AbortController();
     const dialog = node('dialog', 'sc-article-preview');
     const header = node('header', 'sc-article-preview-bar');
     const tools = node('div', 'wrap sc-article-preview-tools');
-    const title = node('strong', '', '整篇预览');
+    const title = node('strong', '', fromList ? '浏览文章' : '整篇预览');
     title.id = 'sc-article-preview-label';
     dialog.setAttribute('aria-labelledby', title.id);
-    const back = node('button', 'st-btn', '返回编辑');
+    const back = node('button', 'st-btn', fromList ? '返回列表' : '返回编辑');
     back.type = 'button';
     back.autofocus = true;
     tools.append(title, back);
@@ -66,7 +65,7 @@ export function articlePreviewButton({ signal, readArticle, readSettings, onOpen
     reader.append(page);
     dialog.append(header, reader);
     current = dialog;
-    onOpenChange(true);
+    onOpenChange?.(true);
     function dismiss() {
       if (dialog.open) dialog.close();
     }
@@ -77,7 +76,7 @@ export function articlePreviewButton({ signal, readArticle, readSettings, onOpen
       current = null;
       if (!signal.aborted) {
         restorePosition();
-        onOpenChange(false);
+        onOpenChange?.(false);
       }
     }
     signal.addEventListener('abort', dismiss, { once: true });
@@ -86,12 +85,16 @@ export function articlePreviewButton({ signal, readArticle, readSettings, onOpen
     document.body.append(dialog);
     dialog.showModal();
     try {
+      const article = await readArticle(viewRequest.signal);
+      if (!dialog.open || viewRequest.signal.aborted) return;
       const settings = article.publishedAt ? await readSettings(viewRequest.signal).catch(() => null) : null;
       if (!dialog.open || viewRequest.signal.aborted) return;
       const letter = await renderArticleLetter(article, { settings, preview: true });
       if (dialog.open && !viewRequest.signal.aborted) page.replaceChildren(letter);
-    } catch {
-      if (dialog.open && !viewRequest.signal.aborted) status.textContent = '暂时无法显示预览，请返回编辑后重试。';
+    } catch (error) {
+      if (error.status === 401) dismiss();
+      else if (dialog.open && !viewRequest.signal.aborted)
+        status.textContent = fromList ? '暂时无法读取文章，请返回列表后重试。' : '暂时无法显示预览，请返回编辑后重试。';
     }
   });
   return trigger;

@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { completedRequest, payloadFor, processing, recoverableTask, submitPath, taskPath, taskSummary } from '../public/studio-ai-tasks.js';
+import { completedRequest, composerState, payloadFor, processing, recoverableTask, submitPath, taskPath, taskSummary } from '../public/studio-ai-tasks.js';
+
+test('聊天长度按去除首尾空白后的提交内容判断，超长时保留草稿但不能发送', () => {
+  const draft = { content: ' \n ', images: [], attachments: [] };
+  assert.deepEqual(composerState(draft), { hasContent: false, canSend: false, overLimit: false });
+  draft.attachments.push({id: 1});
+  assert.equal(composerState(draft).canSend, true);
+  draft.content = ' \n ' + '信'.repeat(11998) + '📮  ';
+  assert.equal(composerState(draft).canSend, true);
+  draft.content += '请不要发布';
+  assert.deepEqual(composerState(draft), { hasContent: true, canSend: false, overLimit: true });
+  assert.ok(draft.content.endsWith('请不要发布'));
+});
 
 test('首条消息直接受理，支持按其原始键只读查询，不需要空会话', () => {
   assert.equal(submitPath(null), '/admin/ai/tasks');

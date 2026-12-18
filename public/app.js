@@ -6,7 +6,7 @@ const main = document.querySelector('#main');
 const header = document.querySelector('.site-header--pinned');
 const dialog = document.querySelector('#search-dialog');
 const searchInput = document.querySelector('#search-keyword');
-const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about|reader)?\/?$/;
+const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about|reader|decisions)?\/?$/;
 const typeNames = { TECH: '技术', LIFE: '生活', DIARY: '日记', PAGE: '独立页面' };
 let currentPage;
 let settingsRequest;
@@ -105,8 +105,12 @@ function showInbox(config, pageSignal) {
       if (!signal.aborted) list.setAttribute('aria-busy', 'false');
     }
   }
-  for (const tab of tabs) tab.addEventListener('click', () => load(tab.dataset.type));
-  return load('');
+  for (const tab of tabs) tab.addEventListener('click', () => {
+    history.replaceState({ ...history.state, inboxType: tab.dataset.type }, '');
+    load(tab.dataset.type);
+  });
+  const savedType = history.state?.inboxType;
+  return load(tabs.some(tab => tab.dataset.type === savedType) ? savedType : '');
 }
 
 function showPostmark(config, signal) {
@@ -180,6 +184,9 @@ async function renderPage() {
     trackPublicPage(signal);
     showPostmark(config, signal);
     await showInbox(config, signal);
+  } else if (section === 'decisions') {
+    const { renderDecisionBoard } = await import('./decisions.js');
+    if (!signal.aborted) await renderDecisionBoard(main, { url, signal, settings: config, navigate });
   } else if (section === 'reader') {
     const { renderReader } = await import('./reader.js');
     if (!signal.aborted) await renderReader(main, { url, signal, navigate });
@@ -191,9 +198,10 @@ async function renderPage() {
 
 async function navigate(href, push = true) {
   if (dialog.open) dialog.close();
-  if (push && href !== location.href) {
+  const destination = new URL(href, location.href).href;
+  if (push && destination !== location.href) {
     history.replaceState({ ...history.state, scrollY: window.scrollY }, '');
-    history.pushState(null, '', href);
+    history.pushState(null, '', destination);
   }
   const restoreY = push ? 0 : history.state?.scrollY || 0;
   const page = renderPage();
@@ -210,7 +218,8 @@ document.addEventListener('click', event => {
   const link = event.target.closest('a[href]');
   if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
   const url = new URL(link.href);
-  if (url.origin !== location.origin || url.hash || !routePattern.test(url.pathname)) return;
+  if (url.origin !== location.origin || !routePattern.test(url.pathname)) return;
+  if (url.hash && url.pathname + url.search === displayedRoute) return;
   event.preventDefault();
   navigate(url.href);
 });

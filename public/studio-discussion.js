@@ -1,4 +1,5 @@
 import { action, commentRow, element, feedback, link, statusNames } from './discussion-ui.js';
+import { ask, flash } from './studio-feedback.js';
 
 // 评论开关独立保存，调整开关无需提交文章正文。
 export function commentSetting(parent, { api, signal }) {
@@ -18,17 +19,19 @@ export function commentSetting(parent, { api, signal }) {
     const current = () => !signal.aborted && currentKey === key;
     async function update(open) {
       controls.replaceChildren();
-      state.textContent = '正在读取…';
+      state.textContent = open === undefined ? '正在读取…' : '正在保存…';
       try {
         const setting = await api(path, open === undefined ? { signal }
           : { method: 'PUT', body: { open }, signal });
         if (!current()) return;
         state.textContent = setting.open ? '已开放新留言' : '已关闭新留言';
+        if (open !== undefined) flash(state.textContent, { tone: 'success', signal });
         const toggle = action(setting.open ? '关闭新留言' : '开放新留言', () => update(!setting.open), 'st-btn');
         controls.replaceChildren(toggle);
       } catch (error) {
         if (current()) {
           state.textContent = error.message;
+          if (open !== undefined) flash(error.message, { tone: 'error', signal });
           controls.replaceChildren(action('重新读取', () => update(), 'st-btn'));
         }
       }
@@ -68,9 +71,15 @@ function readerManagement(api, signal) {
     const state = active ? '正常' : '已停用';
     const row = element('article', null, 'rd-comment');
     const change = action(active ? '停用账号' : '恢复账号', async () => {
-      if (active && !window.confirm('停用 ' + reader.nickname + '（' + reader.email + '）？该读者将被退出登录。')) return;
+      if (active && !await ask({
+        title: '停用读者账号？', message: '「' + reader.nickname + '」（' + reader.email + '）将退出登录，恢复账号后才能重新登录。',
+        confirmLabel: '停用账号', tone: 'danger', signal
+      })) return;
+      if (signal.aborted || change.disabled || !change.isConnected) return;
       busy(true);
       change.disabled = true;
+      change.setAttribute('aria-busy', 'true');
+      change.textContent = active ? '停用中…' : '恢复中…';
       try {
         const updated = await api('/admin/readers/' + encodeURIComponent(reader.id) + '/status', {
           method: 'PUT', body: { status: active ? 'DISABLED' : 'ACTIVE' }, signal
@@ -78,9 +87,14 @@ function readerManagement(api, signal) {
         if (!signal.aborted) {
           show(updated);
           note.textContent = active ? '读者账号已停用。' : '读者账号已恢复，可以重新登录。';
+          flash(note.textContent, { tone: 'success', signal });
         }
       } catch (error) {
-        if (!signal.aborted) { note.textContent = error.message; result.replaceChildren(); }
+        if (!signal.aborted) {
+          note.textContent = error.message;
+          flash(error.message, { tone: 'error', signal });
+          result.replaceChildren();
+        }
       } finally { busy(false); }
     }, 'st-btn');
     row.append(element('strong', reader.nickname), element('p', reader.email + ' · ' + state, 'rd-meta'), change);
@@ -103,7 +117,7 @@ function readerManagement(api, signal) {
   return panel;
 }
 
-export async function renderModeration(root, { api, go, query, signal }) {
+export async function renderModeration(root, { api, go, query, signal, onDirty, onLeave }) {
   const filters = ['PENDING', 'APPROVED', 'REJECTED', 'HIDDEN', 'WITHDRAWN'];
   const requestedStatus = query.get('status');
   const status = filters.includes(requestedStatus) ? requestedStatus : 'PENDING';
@@ -122,14 +136,27 @@ export async function renderModeration(root, { api, go, query, signal }) {
   const note = feedback();
   const list = element('div');
   panel.append(element('h1', '评论审核'), filtersBar, note, list);
-  root.replaceChildren(panel, readerManagement(api, signal));
+  let pending = 0;
+  async function request(path, options) {
+    if (options.method !== 'PUT') return api(path, options);
+    pending++;
+    try { return await api(path, options); }
+    finally { pending--; }
+  }
+  onDirty(() => pending > 0);
+  onLeave(() => {
+    if (!pending) return true;
+    flash('正在提交修改，请稍后再离开。', { tone: 'info', signal });
+    return false;
+  });
+  root.replaceChildren(panel, readerManagement(request, signal));
 
   async function load() {
     try {
       const data = await api('/admin/comments?' + new URLSearchParams({ status, page, pageSize }), { signal });
       if (signal.aborted) return;
       const last = Math.max(1, Math.ceil(data.total / pageSize));
-      if (page > last) { await go(url(status, last)); return; }
+      if (page > last && await go(url(status, last))) return;
       list.replaceChildren();
       if (!data.items.length) list.append(element('p', '暂无' + statusNames[status] + '评论。', 'rd-meta'));
       for (const item of data.items) {
@@ -139,15 +166,22 @@ export async function renderModeration(root, { api, go, query, signal }) {
           : item.status === 'APPROVED' ? [['HIDDEN', '隐藏']] : [];
         const actions = element('div', null, 'rd-actions');
         for (const [target, caption] of choices) {
-          actions.append(action(caption, async () => {
-            for (const button of actions.children) button.disabled = true;
+          actions.append(action(caption, async event => {
+            // 操作会重新分页，避免同一列表并发刷新后旧结果覆盖新结果。
+            for (const button of list.querySelectorAll('button')) button.disabled = true;
+            event.currentTarget.setAttribute('aria-busy', 'true');
+            event.currentTarget.textContent = '处理中…';
             try {
-              await api('/admin/comments/' + encodeURIComponent(item.id) + '/status', {
+              await request('/admin/comments/' + encodeURIComponent(item.id) + '/status', {
                 method: 'PUT', body: { status: target }, signal
               });
-              if (!signal.aborted) note.textContent = '操作已保存。';
+              if (signal.aborted) return;
+              note.textContent = '评论' + statusNames[target] + '。';
+              flash(note.textContent, { tone: 'success', signal });
             } catch (error) {
-              if (!signal.aborted) note.textContent = error.message;
+              if (signal.aborted) return;
+              note.textContent = error.message;
+              flash(error.message, { tone: 'error', signal });
             }
             if (!signal.aborted) await load();
           }, 'st-btn'));
@@ -155,7 +189,7 @@ export async function renderModeration(root, { api, go, query, signal }) {
         if (choices.length) row.append(actions);
         list.append(row);
       }
-      if (last > 1) {
+      if (last > 1 || page > last) {
         const pager = element('nav', null, 'rd-actions');
         if (page > 1) pager.append(link('上一页', url(status, page - 1)));
         pager.append(element('span', page + ' / ' + last));

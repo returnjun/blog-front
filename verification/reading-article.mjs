@@ -65,6 +65,15 @@ try {
         heading.removeAttribute('id');
         heading.removeAttribute('tabindex');
       }
+      for (const trigger of letters.querySelectorAll('.image-viewer-trigger')) {
+        if (trigger.tagName === 'BUTTON') trigger.replaceWith(...trigger.childNodes);
+        else {
+          trigger.classList.remove('image-viewer-trigger');
+          if (!trigger.classList.length) trigger.removeAttribute('class');
+          trigger.removeAttribute('aria-label');
+          trigger.removeAttribute('aria-haspopup');
+        }
+      }
       return letters.innerHTML === template.innerHTML;
     }, renderArticleMarkdown(item.bodyMarkdown));
     assert.equal(same, true, 'Real Markdown text, links and media survived mounting');

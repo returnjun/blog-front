@@ -219,6 +219,43 @@
 .cat-markdown .article-media { margin: 1.25em 0; }
 .cat-markdown .article-media :is(img, video) { display: block; max-width: 100%; height: auto; border-radius: 6px; }
 .cat-markdown .article-media figcaption { margin-top: .35em; color: var(--cat-quiet); font-size: .9em; overflow-wrap: anywhere; }
+.image-viewer-trigger {
+  display: inline-block; max-width: 100%; border: 0; padding: 0; border-radius: 6px;
+  color: inherit; background: none; font: inherit; line-height: inherit; cursor: zoom-in;
+}
+.image-viewer-trigger img { display: block; }
+.image-viewer-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.image-viewer-cover { display: block; width: 100%; margin-bottom: 15px; }
+.image-viewer-cover:empty { display: none; }
+.image-viewer-cover .cat-cover { display: block; margin: 0; }
+html:has(.image-viewer[open]) { overflow: hidden; }
+.image-viewer {
+  position: fixed; inset: 0; box-sizing: border-box; width: 100%; max-width: none;
+  height: 100%; height: 100dvh; max-height: none; margin: 0; border: 0;
+  padding: clamp(10px, 2.5vw, 28px); background: transparent; color: #fff;
+}
+.image-viewer::backdrop { background: #15282bed; }
+.image-viewer[open] { display: flex; flex-direction: column; gap: 8px; }
+.image-viewer-close {
+  align-self: flex-end; min-width: 64px; min-height: 44px; padding: 6px 14px;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; font: inherit; cursor: pointer;
+}
+.image-viewer-stage { flex: 1; display: grid; place-items: center; min-width: 0; min-height: 0; container-type: size; }
+.image-viewer figure {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  min-height: 0; max-height: 100cqh; max-width: 100cqw; margin: 0;
+}
+.image-viewer-photo {
+  display: block; width: auto; height: min(100cqh, calc(100cqw / var(--image-ratio, 1)));
+  min-height: 0; max-width: 100cqw; aspect-ratio: var(--image-ratio, 1);
+  object-fit: contain; background: #f8faf8; border-radius: 4px;
+}
+.image-viewer [hidden] { display: none; }
+.image-viewer figcaption {
+  flex: none; margin: 0 auto; max-width: min(60ch, 100cqw); max-height: 22dvh;
+  overflow: auto; text-align: center; overflow-wrap: anywhere;
+}
 .cat-markdown pre { padding: 15px 18px; overflow-x: auto; border-radius: 10px; background: #2e4237; color: #f3f5eb; }
 [data-season="snow"] .cat-markdown pre { background: #263e52; color: #edf5fb; }
 .cat-markdown :not(pre) > code { background: var(--tint); color: var(--cat-ink); padding: .13em .3em; border-radius: 4px; }

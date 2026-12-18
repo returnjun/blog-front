@@ -1,3 +1,5 @@
+import { ask, flash } from './studio-feedback.js';
+
 const mediaPageSize = 20;
 const mediaStatus = { READY: '已就绪', UPLOADING: '上传中', DELETING: '删除中' };
 const settingFields = [
@@ -58,10 +60,15 @@ function guardChanges(ctx, state, changed) {
   ctx.onDirty?.(() => state.busy || changed());
   ctx.onLeave?.(() => {
     if (state.busy) {
-      state.message('请求正在处理，请稍候。');
+      flash('请求正在处理，请稍后再离开。', { tone: 'info', signal: ctx.signal });
       return false;
     }
-    return !changed() || window.confirm('放弃尚未提交的修改并离开？');
+    const uploading = ctx.section === 'media';
+    return !changed() || ask({
+      title: uploading ? '放弃上传并离开？' : '放弃修改并离开？',
+      message: uploading ? '选中的文件还没有上传，离开后需要重新选择。' : '此页还有未保存的修改，离开后这些修改会丢失。',
+      confirmLabel: '放弃并离开', cancelLabel: '留在此页', tone: 'danger', signal: ctx.signal
+    });
   });
 }
 
@@ -85,7 +92,7 @@ function categoryForm(category, save, cancel) {
     field('排序', order, '小的排在前面。'), actions);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    save({ name: name.value.trim(), slug: slug.value, sortOrder: Number(order.value) });
+    save({ name: name.value.trim(), slug: slug.value, sortOrder: Number(order.value) }, event.submitter);
   });
   const changed = () => name.value !== (category?.name ?? '') || slug.value !== (category?.slug ?? '')
     || Number(order.value) !== (category?.sortOrder ?? 0);
@@ -109,12 +116,15 @@ async function categories(ctx, state) {
     editor.replaceChildren();
   }
   function discard() {
-    return !changed() || window.confirm('放弃正在编辑的分类？');
+    return !changed() || ask({
+      title: '放弃分类修改？', message: '当前填写的分类信息还没有保存。',
+      confirmLabel: '放弃修改', cancelLabel: '继续编辑', tone: 'danger', signal: ctx.signal
+    });
   }
-  function edit(entry) {
-    if (!discard()) return;
+  async function edit(entry) {
+    if (!await discard() || ctx.signal.aborted) return;
     editedId = entry?.id;
-    const fields = categoryForm(entry, data => state.run(async () => {
+    const fields = categoryForm(entry, (data, submitter) => state.run(async () => {
       const saved = await ctx.api(entry ? endpoint + '/' + entry.id : endpoint, {
         method: entry ? 'PUT' : 'POST', body: data, signal: ctx.signal
       });
@@ -125,14 +135,18 @@ async function categories(ctx, state) {
       closeEditor();
       drawList();
       state.message('已保存分类「' + saved.name + '」。');
-    }), () => { if (discard()) closeEditor(); });
+    }, submitter), async () => { if (await discard() && !ctx.signal.aborted) closeEditor(); });
     changed = fields.changed;
     editor.hidden = false;
     editor.replaceChildren(node('h2', '', entry ? '编辑分类' : '新建分类'), fields.form);
     fields.form.elements.name.focus();
   }
-  function remove(entry) {
-    if (!window.confirm('删除分类「' + entry.name + '」？')) return;
+  async function remove(entry, trigger) {
+    const editing = editedId === entry.id && changed();
+    if (!await ask({
+      title: '删除分类？', message: '将删除分类「' + entry.name + '」。' + (editing ? '未保存的修改也会丢失。' : ''),
+      confirmLabel: '删除分类', tone: 'danger', signal: ctx.signal
+    })) return;
     state.run(async () => {
       await ctx.api(endpoint + '/' + entry.id, { method: 'DELETE', signal: ctx.signal });
       if (ctx.signal.aborted) return;
@@ -140,7 +154,7 @@ async function categories(ctx, state) {
       if (editedId === entry.id) closeEditor();
       drawList();
       state.message('已删除分类「' + entry.name + '」。');
-    });
+    }, trigger, '删除中…');
   }
   function drawList() {
     const rows = node('div', 'mg-rows');
@@ -149,7 +163,7 @@ async function categories(ctx, state) {
       const info = node('div', 'mg-item');
       info.append(node('h3', '', entry.name), node('p', 'mg-meta', entry.slug + ' · 排序 ' + entry.sortOrder));
       const actions = node('div', 'st-actions mg-actions');
-      const removeButton = button('删除', () => remove(entry));
+      const removeButton = button('删除', event => remove(entry, event.currentTarget));
       removeButton.classList.add('mg-remove');
       actions.append(button('编辑', () => edit(entry)), removeButton);
       row.append(info, actions);
@@ -195,10 +209,19 @@ function mediaRow(item, state, toggle, remove) {
     open.rel = 'noopener noreferrer';
     actions.append(open, button('复制地址', async () => {
       try { await navigator.clipboard.writeText(path); state.message('已复制 ' + path); }
-      catch { window.prompt('复制文件地址', path); }
-    }), button(item.visibility === 'PUBLIC' ? '设为私密' : '设为公开', () => toggle(item)));
+      catch {
+        if (state.signal.aborted) return;
+        const address = input('mediaAddress', path);
+        address.readOnly = true;
+        address.addEventListener('focus', () => address.select());
+        await ask({
+          title: '复制文件地址', message: '浏览器未能自动复制，请选中下方地址手动复制。',
+          content: field('文件地址', address), confirmLabel: '完成', signal: state.signal
+        });
+      }
+    }), button(item.visibility === 'PUBLIC' ? '设为私密' : '设为公开', event => toggle(item, event.currentTarget)));
   }
-  const del = button(item.status === 'DELETING' ? '重试删除' : '删除', () => remove(item));
+  const del = button(item.status === 'DELETING' ? '重试删除' : '删除', event => remove(item, event.currentTarget));
   del.classList.add('mg-remove');
   actions.append(del);
   row.append(thumb, info, actions);
@@ -248,33 +271,50 @@ async function media(ctx, state) {
     const ok = await state.run(async () => {
       const saved = await ctx.api(endpoint, { method: 'POST', body: data, signal: ctx.signal });
       form.reset();
-      state.message('已上传「' + saved.name + '」。');
-      if (page === 1) await refresh();
-    });
-    if (ok && !ctx.signal.aborted && page !== 1) ctx.go(pageUrl(1));
+      if (page === 1) {
+        state.message('已上传「' + saved.name + '」。');
+        await refresh();
+      }
+    }, uploadButton, '上传中…');
+    if (ok && !ctx.signal.aborted && page !== 1 && await ctx.go(pageUrl(1))) {
+      flash('已上传「' + selected.name + '」。');
+    }
   });
-  function toggle(item) {
-    const visibility = item.visibility === 'PUBLIC' ? 'PRIVATE' : 'PUBLIC';
-    if (visibility === 'PRIVATE' && !window.confirm('将「' + item.name + '」设为私密？引用此文件的公开页面会受到影响。')) return;
+  async function toggle(item, trigger) {
+    const makePrivate = item.visibility === 'PUBLIC';
+    const visibility = makePrivate ? 'PRIVATE' : 'PUBLIC';
+    if (!await ask({
+      title: makePrivate ? '将文件设为私密？' : '公开这个文件？',
+      message: makePrivate
+        ? '只有你能查看「' + item.name + '」，访客在引用它的公开页面中也将看不到这个文件。'
+        : '任何知道文件地址的人都能查看「' + item.name + '」，即使引用它的文章还没有发布。',
+      confirmLabel: makePrivate ? '设为私密' : '确认公开', signal: ctx.signal
+    })) return;
     state.run(async () => {
       const saved = await ctx.api(endpoint + '/' + item.id + '/visibility', { method: 'PUT', body: { visibility }, signal: ctx.signal });
       if (ctx.signal.aborted) return;
       pageData.items = pageData.items.map(row => row.id === saved.id ? saved : row);
       drawList();
-      state.message('已更新「' + saved.name + '」的可见性。');
-    });
+      state.message('「' + saved.name + '」已设为' + (saved.visibility === 'PUBLIC' ? '公开' : '私密') + '。');
+    }, trigger, '更新中…');
   }
-  async function remove(item) {
-    if (!window.confirm('永久删除文件「' + item.name + '」？')) return;
+  async function remove(item, trigger) {
+    if (!await ask({
+      title: '永久删除文件？', message: '文件「' + item.name + '」删除后无法恢复。',
+      confirmLabel: '永久删除', tone: 'danger', signal: ctx.signal
+    })) return;
     let previous = false;
     const ok = await state.run(async () => {
       await ctx.api(endpoint + '/' + item.id, { method: 'DELETE', signal: ctx.signal });
       if (ctx.signal.aborted) return;
       await refresh();
       previous = page > 1 && pageData.items.length === 0;
-      state.message('已删除「' + item.name + '」。');
-    });
-    if (ok && previous && !ctx.signal.aborted) ctx.go(pageUrl(page - 1));
+      if (!previous) state.message('已删除「' + item.name + '」。');
+    }, trigger, '删除中…');
+    if (ok && previous && !ctx.signal.aborted) {
+      const moved = await ctx.go(pageUrl(page - 1));
+      if (moved || !ctx.signal.aborted) flash('已删除「' + item.name + '」。');
+    }
   }
   function drawList() {
     const { items, total } = pageData;
@@ -341,6 +381,11 @@ async function settings(ctx, state) {
     form.append(field(title, control, hints[key]), save);
     form.addEventListener('submit', event => {
       event.preventDefault();
+      if (!isChanged(key)) {
+        state.clearError();
+        flash(title + '没有变化。', { tone: 'info', signal: ctx.signal });
+        return;
+      }
       state.run(async () => {
         const keep = new Set([...controls.keys()].filter(other => other !== key && isChanged(other)));
         const value = type === 'number' ? Number(control.value) : control.value;
@@ -349,7 +394,7 @@ async function settings(ctx, state) {
         saved = response;
         for (const [other, field] of controls) if (!keep.has(other)) field.value = original(other);
         state.message('已保存' + title + '。');
-      });
+      }, save);
     });
     box.append(form);
   }
@@ -361,22 +406,30 @@ export async function renderManagement(root, ctx) {
   view.dataset.section = ctx.section;
   const fields = node('fieldset', 'mg-controls');
   const notice = node('p', 'mg-notice');
-  notice.setAttribute('role', 'status');
-  notice.setAttribute('aria-live', 'polite');
   view.append(notice, fields);
   root.replaceChildren(view);
   const state = {
-    busy: false, fields,
+    busy: false, fields, signal: ctx.signal,
+    clearError() {
+      notice.textContent = '';
+      notice.classList.remove('st-error');
+    },
     message(text, error = false) {
       if (ctx.signal.aborted) return;
-      notice.textContent = text;
+      // 成功时使用浮层，避免在长列表顶端插入提示挤动正在操作的行。
+      notice.textContent = error ? text : '';
       notice.classList.toggle('st-error', error);
-      if (error && notice.getBoundingClientRect().bottom < 0) notice.scrollIntoView({ block: 'nearest' });
+      flash(text, { tone: error ? 'error' : 'success', signal: ctx.signal });
     },
-    async run(action) {
+    async run(action, trigger, progress = '保存中…') {
       if (state.busy || ctx.signal.aborted) return false;
       state.busy = true;
       fields.disabled = true;
+      const caption = trigger?.textContent;
+      if (trigger) {
+        trigger.setAttribute('aria-busy', 'true');
+        trigger.textContent = progress;
+      }
       try {
         await action();
         return true;
@@ -384,11 +437,23 @@ export async function renderManagement(root, ctx) {
         state.message(error.message, true);
         return false;
       } finally {
+        if (trigger) {
+          trigger.removeAttribute('aria-busy');
+          trigger.textContent = caption;
+        }
         state.busy = false;
         fields.disabled = false;
       }
     }
   };
+  // 原生校验在 submit 之前拦截请求。一次只报告表单中第一个不合法的字段。
+  fields.addEventListener('invalid', event => {
+    const field = event.target;
+    if (field !== field.form?.querySelector(':invalid:not(fieldset)')) return;
+    const label = field.labels?.[0]?.querySelector('.mg-label')?.textContent || '输入内容';
+    const hint = field.validity.patternMismatch ? '请使用小写字母、数字和短横线。' : field.validationMessage;
+    state.message('请检查「' + label + '」，' + hint, true);
+  }, true);
   fields.append(node('p', 'mg-hint', '正在读取…'));
   try {
     await ({ categories, media, settings })[ctx.section](ctx, state);

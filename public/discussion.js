@@ -14,17 +14,17 @@ export async function renderDiscussion(view, article, signal, navigate) {
 
   const publicPath = '/articles/' + encodeURIComponent(article.slug) + '/comments';
   const ownPath = '/reader' + publicPath;
-  const loginHref = '/reader?' + new URLSearchParams({ next: location.pathname });
   const pageSize = 10;
   let reader;
   let open = false;
   let tab = 'public';
   let page = 1;
   let generation = 0;
-  let draft = readDraft(article.id);
   let sending = false;
+  const expectedAuthor = () => reader ? 'READER:' + reader.id : undefined;
 
   function form() {
+    if (sending) return;
     composer.replaceChildren();
     // 是否允许留言由文章决定；是否需要登录只决定提交按钮的行为。
     if (!open || reader === undefined) return;
@@ -33,8 +33,9 @@ export async function renderDiscussion(view, article, signal, navigate) {
     const field = element('textarea');
     field.rows = 3;
     field.required = Boolean(reader);
-    field.value = draft;
-    field.addEventListener('input', () => { draft = field.value; });
+    const readerId = reader?.id;
+    field.value = readDraft(article.id, readerId);
+    field.addEventListener('input', () => saveDraft(article.id, readerId, field.value));
     label.append(field);
     const send = element('button', reader ? '提交审核' : '登录后进行评论', 'rd-button rd-primary');
     send.type = 'submit';
@@ -42,9 +43,11 @@ export async function renderDiscussion(view, article, signal, navigate) {
     write.addEventListener('submit', async event => {
       event.preventDefault();
       if (sending) return;
+      const draft = field.value;
       if (!reader) {
-        saveDraft(article.id, draft);
-        await navigate(loginHref);
+        const query = new URLSearchParams({ next: location.pathname });
+        if (draft) query.set('commentDraft', article.id);
+        await navigate('/reader?' + query);
         return;
       }
       if (!draft.trim()) { field.focus(); note.textContent = '请输入评论内容。'; return; }
@@ -54,27 +57,26 @@ export async function renderDiscussion(view, article, signal, navigate) {
       sending = send.disabled = true;
       field.readOnly = true;
       try {
-        await api(ownPath, { method: 'POST', body: { body: draft.trim() }, signal });
+        await api(ownPath, { method: 'POST', body: { body: draft.trim() }, signal, expectedAuthor: expectedAuthor() });
         if (signal.aborted) return;
-        draft = '';
+        field.value = '';
         sending = false;
-        saveDraft(article.id, '');
+        saveDraft(article.id, readerId, '');
         tab = 'mine';
         page = 1;
         note.textContent = '已提交，等待站主审核。';
         await load();
       } catch (error) {
         if (signal.aborted) return;
+        sending = false;
         note.textContent = error.message;
         if (error.status === 401) {
-          saveDraft(article.id, draft);
           reader = null;
           tab = 'public';
           page = 1;
           form();
           await load();
         } else if (error.status === 409 || error.status === 404) {
-          note.textContent = '这条评论未能提交。';
           await load();
         }
       } finally {
@@ -89,7 +91,7 @@ export async function renderDiscussion(view, article, signal, navigate) {
     if (button.disabled || !window.confirm('撤回这条评论？')) return;
     button.disabled = true;
     try {
-      await api('/reader/comments/' + encodeURIComponent(id), { method: 'DELETE', signal });
+      await api('/reader/comments/' + encodeURIComponent(id), { method: 'DELETE', signal, expectedAuthor: expectedAuthor() });
       if (!signal.aborted) { note.textContent = '评论已撤回。'; await load(); }
     } catch (error) {
       if (!signal.aborted) {
@@ -104,7 +106,9 @@ export async function renderDiscussion(view, article, signal, navigate) {
     const mine = tab === 'mine';
     try {
       const args = '?' + new URLSearchParams({ page, pageSize });
-      const result = await api((mine ? ownPath : publicPath) + args, { signal });
+      const result = await api((mine ? ownPath : publicPath) + args, {
+        signal, expectedAuthor: mine ? expectedAuthor() : undefined
+      });
       if (signal.aborted || active !== generation) return;
       const last = Math.max(1, Math.ceil(result.total / pageSize));
       if (page > last) { page = last; return load(); }
@@ -139,8 +143,10 @@ export async function renderDiscussion(view, article, signal, navigate) {
       }
     } catch (error) {
       if (signal.aborted || active !== generation) return;
-      if (mine && error.status === 401) {
-        reader = null; tab = 'public'; page = 1;
+      if (mine && (error.status === 401 || error.status === 409)) {
+        if (error.status === 401) reader = null;
+        else note.textContent = error.message;
+        tab = 'public'; page = 1;
         return load();
       }
       composer.replaceChildren();
@@ -165,6 +171,7 @@ export async function renderDiscussion(view, article, signal, navigate) {
   await loadReader();
   if (!signal.aborted && location.hash === '#comments') {
     section.scrollIntoView({ block: 'start' });
-    if (draft && reader) composer.querySelector('textarea')?.focus({ preventScroll: true });
+    const field = composer.querySelector('textarea');
+    if (reader && field?.value) field.focus({ preventScroll: true });
   }
 }

@@ -1,4 +1,5 @@
 import { approvePublicArticleMedia, uploadArticleBodyMedia, uploadArticleImage } from './studio-article-media.js';
+import { ask, flash } from './studio-feedback.js';
 import { commentSetting } from './studio-discussion.js';
 import { createInlineMediaEditor } from './inline-media-editor.js';
 import { articlePreviewButton } from './studio-article-preview.js';
@@ -10,7 +11,7 @@ const stages = { DEVELOPING: '开发中', COMPLETED: '已完成', MAINTAINING: '
 const statuses = { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下线' };
 const sections = {
   articles: { name: '文章', heading: '文章手记', mark: 'book', title: 'title', body: 'bodyMarkdown',
-    metadata: ['articleType', 'visibility', 'slug', 'categoryId', 'tags', 'contentDate', 'coverMediaId', 'featuredRank'] },
+    metadata: ['articleType', 'visibility', 'slug', 'categoryId', 'tags', 'contentDate', 'publicationTime', 'coverMediaId', 'featuredRank'] },
   projects: { name: '作品', heading: '作品展柜', mark: 'case', title: 'name', body: 'bodyMarkdown',
     metadata: ['slug', 'developmentStage', 'techStack', 'repositoryUrl', 'demoUrl', 'coverMediaId', 'featuredRank', 'sortOrder'] },
   tools: { name: '工具', heading: '工具口袋', mark: 'grid', title: 'name', body: 'description',
@@ -22,11 +23,24 @@ const fields = {
   articleType: ['文章类型', types, 'TECH'], developmentStage: ['开发阶段', stages, 'DEVELOPING'],
   slug: ['网址标识', 'text'], categoryId: ['文章分类', 'category'], visibility: ['可见性', visibility, 'PRIVATE'],
   tags: ['标签', 'list'], techStack: ['技术栈', 'list'], contentDate: ['记录日期', 'date'],
+  publicationTime: ['发布时间', 'datetime-local'],
   coverMediaId: ['封面媒体 ID', 'media'], iconMediaId: ['图标媒体 ID', 'media'],
   featuredRank: ['精选排名', 'number'], sortOrder: ['展示顺序', 'number', 0],
   repositoryUrl: ['源码地址', 'url'], demoUrl: ['演示地址', 'url'], entryUrl: ['工具入口', 'text']
 };
 const pageSize = 12;
+const articleLimits = { title: 200, summary: 500 };
+
+// ArticleContent 和 ArticleManagementFilter 按 Unicode 码点计数。保留完整粘贴值，
+// 超限时由表单拦截提交；原生 maxlength 会截断文字，并把某些表情按两个字符计算。
+function validateLength(control, label, limit) {
+  let count = 0;
+  for (const ch of control.value.trim()) if (++count > limit) break;
+  const error = count > limit ? label + '最多 ' + limit + ' 字，请缩短后再提交。' : '';
+  control.setCustomValidity(error);
+  control.setAttribute('aria-invalid', String(!!error));
+  return error;
+}
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -60,6 +74,8 @@ function button(text, handler, className = 'st-btn') {
 
 function statusOf(record) {
   if (record.deletedAt) return '回收站';
+  if (record.scheduleFailed) return '定时发布失败';
+  if (record.scheduledAt) return '已定时';
   if (record.status === 'PUBLISHED' && record.visibility === 'PRIVATE') return '已私密定稿';
   return statuses[record.status] || '草稿';
 }
@@ -108,9 +124,11 @@ function articleFilterForm(shelf, filters, go) {
 
   const title = el('input');
   title.type = 'search';
-  title.maxLength = 200;
   title.placeholder = '输入部分标题';
   const search = field('q', '文章标题', title);
+  const validateTitle = () => validateLength(title, '标题关键词', articleLimits.title);
+  validateTitle();
+  title.addEventListener('input', validateTitle);
   search.classList.add('sc-filter-title');
   const actions = el('div', null, 'sc-filter-actions');
   const submit = el('button', '筛选', 'st-btn st-primary');
@@ -179,14 +197,30 @@ async function renderList(root, { section, articleShelf: shelf, query, api, sign
     const title = el('h2');
     title.append(link(item[spec.title] || '未命名草稿', href, 'sc-title-link'));
     const meta = el('div', null, 'sc-row-meta');
-    meta.append(el('span', statusOf(item), 'sc-status sc-' + item.status.toLowerCase()));
+    const state = item.scheduleFailed ? 'schedule-error' : item.scheduledAt ? 'scheduled' : item.status.toLowerCase();
+    meta.append(el('span', statusOf(item), 'sc-status sc-' + state));
+    if (item.scheduledAt) meta.append(el('span', scheduleLabel(item.scheduledAt), 'sc-schedule-date'));
     const description = [types[item.articleType] || stages[item.developmentStage], visibility[item.visibility], item.slug];
     meta.append(el('span', description.filter(Boolean).join(' · ')));
     words.append(title, meta);
     const action = trash ? '查看' : articles && shelf === 'drafts' ? '继续写' : '编辑';
     const edit = link(action, href);
     edit.setAttribute('aria-label', action + (item[spec.title] || '未命名草稿'));
-    row.append(words, edit);
+    const actions = el('div', null, 'sc-row-actions');
+    if (articles && !trash) {
+      const preview = articlePreviewButton({
+        signal, fromList: true,
+        readArticle: async signal => {
+          const article = await api('/admin/articles/' + item.id, { signal });
+          return { ...article, publishedAt: fieldValue(article, 'publicationTime') };
+        },
+        readSettings: signal => api('/settings', { signal })
+      });
+      preview.setAttribute('aria-label', '浏览' + (item.title || '未命名草稿'));
+      actions.append(preview);
+    }
+    actions.append(edit);
+    row.append(words, actions);
     panel.append(row);
   }
   const last = pageCount(total);
@@ -207,6 +241,53 @@ async function renderList(root, { section, articleShelf: shelf, query, api, sign
     panel.append(pager);
   }
   root.replaceChildren(panel);
+}
+
+// datetime-local 没有时区。写作台明确使用北京时间，不能让浏览器所在地改变日历日。
+function beijingInput(instant) {
+  if (!instant) return '';
+  return new Date(Date.parse(instant) + 8 * 3600000).toISOString().slice(0, 19).replace(/:00$/, '');
+}
+
+function fieldValue(record, key) {
+  return key === 'publicationTime' ? record.scheduledAt ?? record.publishedAt ?? record.draftPublishedAt ?? null : record[key];
+}
+
+function scheduleLabel(instant) {
+  return beijingInput(instant).replace('T', ' ') + '（北京时间）';
+}
+
+function publicationField(wrapper, label, input) {
+  const row = el('div', null, 'sc-time-head');
+  const hint = el('small', '', 'sc-time-help');
+  const now = button('设为现在', () => {
+    input.value = beijingInput(new Date().toISOString());
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, 'sc-time-now');
+  input.step = '1';
+  input.min = '1000-01-01T08:00';
+  input.max = '9999-12-31T23:59:59';
+  hint.id = 'sc-publication-help';
+  input.setAttribute('aria-describedby', hint.id);
+  row.append(label, el('span', '北京时间', 'sc-time-zone'), now);
+  wrapper.prepend(row);
+  wrapper.append(hint);
+  return (record, planning, visibility) => {
+    input.required = record.status !== 'DRAFT' || !!record.scheduledAt;
+    now.hidden = !!record.scheduledAt;
+    now.disabled = !!record.deletedAt;
+    const error = input.validity.badInput ? '请填写完整的日期和时间。'
+      : input.validity.rangeOverflow || input.validity.rangeUnderflow ? '发布时间超出可保存范围。'
+      : planning && !(Date.parse(input.value + '+08:00') > Date.now()) ? '预约时间已过，请选择新的时间。'
+      : input.validity.valueMissing ? '已发表的文章需要保留发布时间。' : '';
+    input.setCustomValidity(error);
+    input.setAttribute('aria-invalid', String(!!error));
+    const target = visibility === 'PRIVATE' ? '私密定稿，仅自己可见' : '自动公开';
+    const confirm = record.scheduledAt ? '更新定时' : '定时发布';
+    hint.textContent = error || (planning ? '点击「' + confirm + '」保存安排，到时' + target + '。'
+      : input.required ? '修改后会更新文章排序，选未来时间可定时发布。' : '留空时使用点击发布的时间，选未来时间可定时发布。');
+    return error;
+  };
 }
 
 function createField(key, record, section, categories) {
@@ -236,7 +317,7 @@ function createField(key, record, section, categories) {
     }
   }
   if (['name', 'title'].includes(key)) {
-    control.maxLength = section === 'tools' ? 100 : 200;
+    if (section !== 'articles') control.maxLength = section === 'tools' ? 100 : 200;
     control.placeholder = '写下' + labelText;
     control.classList.add('sc-title-field');
   }
@@ -247,11 +328,10 @@ function createField(key, record, section, categories) {
     control.placeholder = section === 'articles' && !record.id ? '留空可自动生成' : '例如 spring-letter';
     control.title = '使用小写英文字母、数字，用单个短横线分隔词段';
   }
-  if (key === 'summary') control.maxLength = 500;
+  if (key === 'summary' && section !== 'articles') control.maxLength = 500;
   if (key === 'entryUrl') control.placeholder = '站内路径或 https://…';
-  const initialValue = record[key] ?? initial ?? '';
-  control.value = Array.isArray(initialValue) ? initialValue.join('\n') : initialValue;
   control.name = key;
+  fillControl(control, fieldValue(record, key) ?? initial);
   control.id = 'sc-' + key;
   label.htmlFor = control.id;
   wrapper.append(label, control);
@@ -259,6 +339,7 @@ function createField(key, record, section, categories) {
 }
 
 function displayValue(key, value) {
+  if (key === 'publicationTime') return value ? scheduleLabel(value) : '发布时自动填写';
   const type = fields[key][1];
   if (typeof type === 'object') return type[value] || value || '（空）';
   if (Array.isArray(value)) return value.join('\n') || '（空）';
@@ -268,6 +349,13 @@ function displayValue(key, value) {
 function readValue(key, control, record) {
   const type = fields[key][1];
   const raw = control.value;
+  if (key === 'publicationTime') {
+    const original = fieldValue(record, key);
+    // 只改其他字段时保留后端保存的微秒精度。
+    if (raw === beijingInput(original)) return original;
+    if (!raw || !control.validity.valid) return null;
+    return new Date(raw + '+08:00').toISOString();
+  }
   if (['number', 'category', 'media'].includes(type)) return raw === '' ? null : Number(raw);
   if (type === 'list') {
     const original = record[key] || [];
@@ -284,6 +372,7 @@ function readValue(key, control, record) {
 }
 
 function fillControl(control, value) {
+  if (control.name === 'publicationTime') value = beijingInput(value);
   const text = Array.isArray(value) ? value.join('\n') : String(value ?? '');
   const target = control instanceof HTMLTextAreaElement ? text.replace(/\r\n?/g, '\n') : text;
   if (control.value !== target) control.value = target;
@@ -514,6 +603,9 @@ async function renderEditor(root, ctx) {
   const header = el('header', null, 'sc-editor-head');
   const name = el('h1');
   const savedState = el('p', '', 'sc-saved-state');
+  const plan = el('div', null, 'sc-plan');
+  plan.hidden = true;
+  plan.setAttribute('role', 'status');
   savedState.setAttribute('role', 'status');
   let returnPage = listPage(query);
   let previousShelf = query.get('from') || (query.get('inTrash') === 'true' ? 'trash' : null);
@@ -547,12 +639,13 @@ async function renderEditor(root, ctx) {
   settings.append(propertiesHeading);
   const keys = [spec.title, ...(section === 'tools' ? [] : ['summary']), spec.body, ...spec.metadata];
   const controls = {};
-  let bodyEditor, surface, bodyUploading = false;
+  let bodyEditor, surface, refreshTime, bodyUploading = false;
   for (const key of keys) {
     const { wrapper, control } = createField(key, record, section, categories);
     controls[key] = control;
     const isMetadata = spec.metadata.includes(key);
     (isMetadata ? settings : page).append(wrapper);
+    if (key === 'publicationTime') refreshTime = publicationField(wrapper, wrapper.querySelector('label'), control);
     if (fields[key][1] === 'media') {
       const group = el('div', null, 'sc-media-field');
       const choose = media => {
@@ -608,13 +701,25 @@ async function renderEditor(root, ctx) {
   const footer = el('section', null, 'sc-savebar st-panel');
   footer.append(report, conflict, actions);
   grid.append(page, settings);
-  form.append(header, grid, footer);
+  form.append(header, plan, grid, footer);
   root.replaceChildren(form);
   let revision = 0, savedRevision = 0, pending, timer, locked = false, blocked = false, generatedSlug;
+  let activeAction, dueTimer;
+  // 时间经过时不把作者原本的预约操作悄悄变成即时发布。
+  let futureSelected = false;
+  function planning() { return !!record.scheduledAt || futureSelected; }
+  function readTimeIntent() {
+    futureSelected = !!controls.publicationTime && Date.parse(controls.publicationTime.value + '+08:00') > Date.now();
+  }
   let reading = false;
   const fullPreview = section === 'articles' ? articlePreviewButton({
     signal,
-    readArticle: () => ({ ...record, ...payload() }),
+    readArticle: () => {
+      const error = validateTime();
+      if (error) throw new Error(error);
+      const data = payload();
+      return { ...record, ...data, publishedAt: data.publicationTime };
+    },
     readSettings: previewSignal => api('/settings', { signal: previewSignal }),
     onOpenChange(open) {
       reading = open;
@@ -656,16 +761,78 @@ async function renderEditor(root, ctx) {
   }
   function note(message, error = false) {
     report.textContent = message;
+    delete report.dataset.tone;
     report.classList.toggle('sc-error', error);
   }
+  function saved(message, automatic = false) {
+    const now = new Date();
+    const time = now.toLocaleTimeString('zh-CN', { hour12: false });
+    note(message);
+    report.dataset.tone = 'saved';
+    const stamp = el('time', time, 'sc-saved-time');
+    stamp.dateTime = now.toISOString();
+    report.append(stamp);
+    if (!automatic) flash(message.replace(/。$/, ''), { detail: '版本 ' + record.version + ' · ' + time, signal });
+  }
+  function warn(message) {
+    note(message, true);
+    flash(message, { tone: 'error', signal });
+  }
   function dirty() { return revision !== savedRevision; }
+  function validateTime() {
+    return refreshTime?.(record, planning(), controls.visibility.value) || '';
+  }
+  function articleLengthError() {
+    if (section !== 'articles') return '';
+    const errors = Object.entries(articleLimits).map(([key, limit]) => validateLength(controls[key], fields[key][0], limit));
+    return errors.find(Boolean) || '';
+  }
   function statusLine() {
     const state = [statusOf(record)];
     if (record.id) state.push('版本 ' + record.version);
     state.push(bodyUploading ? '媒体上传中…' : pending || locked ? '正在提交…' : dirty() ? '有未保存修改' : record.id ? '已保存' : '尚未保存');
     savedState.textContent = state.join(' · ');
   }
+  function renderPlan() {
+    clearTimeout(dueTimer);
+    plan.hidden = !record.scheduledAt;
+    if (plan.hidden) return;
+    plan.classList.toggle('sc-plan-error', record.scheduleFailed);
+    const title = record.scheduleFailed ? '定时发布未完成' : '已安排' + (record.visibility === 'PRIVATE' ? '私密定稿' : '公开发布');
+    const help = record.scheduleFailed ? '请检查文章与配图权限，再选择新的时间。'
+      : '关闭页面后仍会按时处理。修改内容或时间后，请点「更新定时」。';
+    plan.replaceChildren(icon('stamp'), el('strong', title), el('time', scheduleLabel(record.scheduledAt)), el('small', help));
+    if (record.scheduleFailed || locked || blocked) return;
+    // 这里只刷新到期后的后台状态，真正的发布由服务器执行。
+    const delay = Date.parse(record.scheduledAt) - Date.now();
+    dueTimer = setTimeout(checkDue, Math.max(2000, Math.min(86400000, delay + 1200)));
+  }
+  async function checkDue() {
+    const current = record;
+    if (signal.aborted || !current.scheduledAt || locked || blocked) return;
+    if (Date.parse(current.scheduledAt) > Date.now()) { renderPlan(); return; }
+    try {
+      const latest = await api(path + '/' + current.id, { signal });
+      if (signal.aborted || current !== record || locked || blocked) return;
+      if (latest.version !== current.version) {
+        if (dirty()) {
+          note('服务器上的文章状态已变化，本页修改仍保留。提交时将核对版本。', true);
+          return;
+        }
+        accept(latest, null, revision);
+        if (latest.scheduleFailed) warn('定时发布未完成，请检查文章与配图权限。');
+        else if (latest.status === 'PUBLISHED') saved(latest.visibility === 'PRIVATE' ? '已按时私密定稿。' : '文章已按时发布。');
+        return;
+      }
+    } catch {
+      if (signal.aborted || current !== record) return;
+    }
+    dueTimer = setTimeout(checkDue, 5000);
+  }
   function refreshActions() {
+    // 保存、合并冲突和还原版本都会通过代码填回字段，不触发 input。
+    articleLengthError();
+    validateTime();
     discussionSetting?.show(record.id, !!record.deletedAt, record.status);
     name.textContent = (record.id ? '编辑' : '新建') + spec.name;
     coverField?.refresh();
@@ -678,22 +845,37 @@ async function renderEditor(root, ctx) {
     for (const picker of form.querySelectorAll('.sc-media-button')) picker.disabled = !!record.deletedAt;
     bodyEditor.setUploading(bodyUploading, !!record.deletedAt);
     if (coverField) coverField.zone.disabled = !!record.deletedAt || bodyUploading || locked || blocked;
-    const actionsForState = record.deletedAt ? [['restore', '恢复']] : [
+    renderPlan();
+    const actionsForState = record.deletedAt ? [['restore', '恢复']] : planning() ? [
+      ['schedule', record.scheduledAt ? '更新定时' : '定时发布'],
+      ...(record.scheduledAt ? [['cancel-schedule', '取消定时']] : []),
+      ...(record.id ? [['trash', '移入回收站']] : [])
+    ] : [
       ['save', record.id ? '保存修改' : '保存草稿'],
       record.status === 'PUBLISHED' ? ['offline', '下线'] : ['publish', record.status === 'OFFLINE' ? '重新发布' : '发布'],
       ...(record.id ? [['trash', '移入回收站']] : [])
     ];
+    const focused = actions.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     actions.replaceChildren();
     if (fullPreview) {
       fullPreview.disabled = bodyUploading || locked;
       actions.append(fullPreview);
     }
     for (const [action, caption] of actionsForState) {
-      const primary = action === 'save' || action === 'restore';
-      const control = button(caption, () => perform(action), primary ? 'st-btn st-primary' : 'st-btn');
+      const primary = action === 'save' || action === 'restore' || action === 'schedule';
+      const control = button(caption, event => {
+        if (event.detail < 2) perform(action);
+      }, primary ? 'st-btn st-primary' : 'st-btn');
+      control.dataset.action = action;
+      if (activeAction === action) {
+        control.setAttribute('aria-busy', 'true');
+        control.textContent = { save: '保存中…', schedule: '预约中…', 'cancel-schedule': '取消中…',
+          publish: '发布中…', offline: '下线中…', trash: '正在移入…', restore: '恢复中…' }[action];
+      }
       if (action === 'trash') control.classList.add('sc-danger');
       control.disabled = locked || blocked || bodyUploading;
       actions.append(control);
+      if (action === focused && !control.disabled) control.focus({ preventScroll: true });
     }
     const href = publicUrl(section, record);
     if (href) {
@@ -711,9 +893,10 @@ async function renderEditor(root, ctx) {
   function accept(updated, snapshot, generation) {
     const wasNew = !record.id;
     for (const key of keys) {
-      if (!snapshot || controls[key].value === snapshot[key]) fillControl(controls[key], updated[key]);
+      if (!snapshot || controls[key].value === snapshot[key]) fillControl(controls[key], fieldValue(updated, key));
     }
     record = updated;
+    readTimeIntent();
     savedRevision = generation;
     if (section === 'articles') syncArticleLocation();
     else if (wasNew) refreshAddress();
@@ -738,7 +921,7 @@ async function renderEditor(root, ctx) {
       const choices = {};
       const reads = payload();
       for (const key of keys) {
-        const mine = reads[key], remote = latest[key], base = record[key];
+        const mine = reads[key], remote = fieldValue(latest, key), base = fieldValue(record, key);
         if (normalized(mine) === normalized(remote)) continue;
         const row = el('div', null, 'sc-choice-row');
         const pick = el('select');
@@ -753,16 +936,20 @@ async function renderEditor(root, ctx) {
         row.append(detail);
         compare.append(row);
       }
-      const adopt = button(latest.deletedAt ? '载入已回收的版本' : '应用选择，继续编辑', () => {
-        if (latest.deletedAt && dirty() && !window.confirm('此内容已被回收。舍弃本地修改并读取回收版本？')) return;
+      const adopt = button(latest.deletedAt ? '载入已回收的版本' : '应用选择，继续编辑', async () => {
+        if (latest.deletedAt && dirty() && !await ask({
+          title: '载入回收站中的版本？', message: '这' + (section === 'articles' ? '篇文章' : '项内容') + '已被回收。载入后，本页未保存的修改会丢失。',
+          confirmLabel: '舍弃并载入', cancelLabel: '保留修改', tone: 'danger', signal
+        })) return;
         const local = payload();
         let retained = false;
         for (const key of keys) {
           const retain = !latest.deletedAt && choices[key]?.value === 'local';
-          fillControl(controls[key], retain ? local[key] : latest[key]);
-          retained ||= retain && normalized(local[key]) !== normalized(latest[key]);
+          const remote = fieldValue(latest, key);
+          fillControl(controls[key], retain ? local[key] : remote);
+          retained ||= retain && normalized(local[key]) !== normalized(remote);
         }
-        record = latest; revision++; savedRevision = retained ? revision - 1 : revision;
+        record = latest; readTimeIntent(); revision++; savedRevision = retained ? revision - 1 : revision;
         if (section === 'articles') syncArticleLocation();
         blocked = false; conflict.hidden = true;
         bodyEditor.sync(); refreshActions();
@@ -776,18 +963,31 @@ async function renderEditor(root, ctx) {
   }
   async function failed(error) {
     if (signal.aborted) return;
-    note(error.message, true);
+    warn(error.message);
     if (record.id && error.status === 409) {
       blocked = true; conflict.hidden = false;
       conflict.textContent = '正在核对服务器版本…';
       refreshActions();
       await inspectConflict();
+      if (blocked && !signal.aborted) conflict.scrollIntoView({ block: 'nearest' });
     }
   }
-  function save(automatic) {
+  function ensureSlug(data) {
+    if (record.id || section !== 'articles' || data.slug) return;
+    // 重试新建请求时仍使用原来的地址，防止重复建稿。
+    generatedSlug ??= 'draft-' + Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    data.slug = generatedSlug;
+  }
+  function save(automatic, publicMedia = []) {
     if (pending) return pending;
     if (blocked || bodyUploading || record.deletedAt) return Promise.resolve(false);
     if (record.id && !dirty()) return Promise.resolve(true);
+    const lengthError = articleLengthError() || validateTime();
+    if (lengthError) {
+      note(lengthError, true);
+      return Promise.resolve(false);
+    }
     if (!(automatic ? form.checkValidity() : form.reportValidity())) {
       note('请检查投递设置中的字段格式。', true);
       return Promise.resolve(false);
@@ -795,21 +995,21 @@ async function renderEditor(root, ctx) {
     const snapshot = Object.fromEntries(keys.map(key => [key, controls[key].value]));
     const generation = revision;
     const data = payload();
+    if (section === 'articles') {
+      if (data.publicationTime === fieldValue(record, 'publicationTime')) delete data.publicationTime;
+      else if (data.publicationTime === null) data.publicationTime = '';
+    }
     const method = record.id ? 'PUT' : 'POST';
     const endpoint = record.id ? path + '/' + record.id + (automatic ? '/autosave' : '') : path;
     if (record.id) data.version = record.version;
-    if (!record.id && section === 'articles' && !data.slug) {
-      // A retry after a lost create response must still address the same unique draft.
-      generatedSlug ??= 'draft-' + Array.from(crypto.getRandomValues(new Uint8Array(16)),
-        byte => byte.toString(16).padStart(2, '0')).join('');
-      data.slug = generatedSlug;
-    }
+    if (publicMedia.length) data.publicMedia = publicMedia;
+    ensureSlug(data);
     pending = (async () => {
       try {
         const updated = await api(endpoint, { method, body: data, signal });
         if (signal.aborted) return false;
         accept(updated, snapshot, generation);
-        note(automatic ? '草稿已自动保存。' : '修改已保存。');
+        if (automatic && !dirty()) saved('草稿已自动保存。', true);
         return true;
       } catch (error) {
         await failed(error);
@@ -822,7 +1022,7 @@ async function renderEditor(root, ctx) {
     statusLine();
     return pending;
   }
-  function draft() { return section === 'articles' && record.id && record.status === 'DRAFT' && !record.deletedAt; }
+  function draft() { return section === 'articles' && record.id && record.status === 'DRAFT' && !record.deletedAt && !planning(); }
   function schedule() {
     clearTimeout(timer);
     if (!draft() || blocked || locked || bodyUploading || reading || !dirty()) return;
@@ -832,59 +1032,159 @@ async function renderEditor(root, ctx) {
     }, 1100);
   }
   async function perform(action) {
-    if (locked || blocked || bodyUploading) return;
+    if (signal.aborted) return;
+    if (planning() && action === 'save') {
+      flash('请点击「' + (record.scheduledAt ? '更新定时' : '定时发布') + '」确认发布安排', { tone: 'info', signal });
+      return;
+    }
+    if (locked || blocked || bodyUploading) {
+      const reason = blocked ? '请先核对冲突版本' : bodyUploading ? '媒体上传中，请稍后保存' : '正在提交，请稍候';
+      flash(reason, { tone: 'info', signal });
+      return;
+    }
     clearTimeout(timer);
     if (action === 'trash' || action === 'offline') {
-      const prompt = action === 'trash' ? '将这条内容移入回收站？' : '下线后访客将无法打开此内容。继续下线？';
-      if (!window.confirm(prompt + (dirty() ? ' 本页尚未保存的修改将被舍弃。' : ''))) { schedule(); return; }
+      const trash = action === 'trash';
+      const label = record[spec.title] || '未命名' + spec.name;
+      const message = '「' + label + '」' + (trash ? '将移入回收站，之后可以恢复。' : '下线后访客将无法访问，之后可以重新发布。');
+      if (!await ask({
+        title: trash ? '移入回收站？' : '下线' + spec.name + '？', tone: 'danger', signal,
+        message: message + (record.scheduledAt ? '定时发布也会取消。' : '') + (dirty() ? '本页未保存的修改会丢失。' : ''),
+        confirmLabel: trash ? '移入回收站' : '确认下线', cancelLabel: '取消'
+      })) { if (!signal.aborted) schedule(); return; }
     }
     // Keep inputs enabled for native validation, then freeze the editor for the complete save-and-publish operation.
-    if (['save', 'publish'].includes(action) && !form.reportValidity()) return;
+    validateTime();
+    if (['save', 'publish', 'schedule'].includes(action) && !form.reportValidity()) {
+      const invalid = form.querySelector(':invalid:not(fieldset)');
+      const label = fields[invalid?.name]?.[0];
+      const hint = invalid?.validity.patternMismatch ? invalid.title : invalid?.validationMessage;
+      warn(articleLengthError() || (label ? '请检查「' + label + '」，' + hint : '请检查标出的内容。'));
+      return;
+    }
+    const wasNew = !record.id;
+    const needsSave = wasNew || dirty();
+    const focused = document.activeElement;
     locked = true;
+    activeAction = action;
+    note('');
     refreshActions();
     try {
       if (pending && !await pending) return;
+      if (signal.aborted) return;
+      if (action === 'schedule') {
+        const data = payload();
+        ensureSlug(data);
+        if (record.id) data.version = record.version;
+        if (record.status === 'PUBLISHED' && !await ask({
+          title: '将已发表的文章改为定时发布？', signal,
+          message: '确认后文章会立即下线，直到 ' + scheduleLabel(data.publicationTime) + ' 再按所选可见性发布。取消定时后文章仍会保持下线。',
+          confirmLabel: '下线并定时发布', cancelLabel: '继续编辑'
+        })) return;
+        const ids = await allowPublicMedia('schedule');
+        if (!ids || signal.aborted) return;
+        if (ids.length) data.publicMedia = ids;
+        const endpoint = path + (record.id ? '/' + record.id : '') + '/schedule';
+        const updated = await api(endpoint, { method: 'POST', body: data, signal });
+        if (signal.aborted) return;
+        accept(updated, null, revision);
+        saved('已安排 ' + scheduleLabel(updated.scheduledAt) + (updated.visibility === 'PRIVATE' ? ' 私密定稿。' : ' 发布。'));
+        return;
+      }
+      if (action === 'cancel-schedule') {
+        const updated = await api(path + '/' + record.id + '/cancel-schedule', {
+          method: 'POST', body: { version: record.version }, signal
+        });
+        if (signal.aborted) return;
+        // 取消仅改计划，不能用服务端旧内容覆盖正在输入的正文。
+        record = updated;
+        fillControl(controls.publicationTime, fieldValue(record, 'publicationTime'));
+        readTimeIntent();
+        saved('定时发布已取消，文章仍为' + (record.status === 'DRAFT' ? '草稿。' : '下线状态。'));
+        return;
+      }
+      const transition = {};
       if (action === 'save' || action === 'publish') {
         // 已公开文章在保存时即对访客生效；草稿则等到作者点击发布再确认。
-        if (record.status === 'PUBLISHED' && dirty() && !await allowPublicMedia()) return;
-        if (!await save(false)) return;
-        if (action === 'save') { note(draft() ? '草稿已存入草稿箱。' : '修改已保存。'); return; }
-        if (!await allowPublicMedia()) return;
+        const approved = record.status === 'PUBLISHED' && dirty() ? await allowPublicMedia() : [];
+        if (!approved || !await save(false, approved)) return;
+        if (action === 'save') {
+          if (needsSave) saved(wasNew ? spec.name + '草稿已保存。' : spec.name + '修改已保存。');
+          else {
+            note('当前内容已是最新版本。');
+            flash('没有新的修改需要保存', { tone: 'info', signal });
+          }
+          return;
+        }
+        const ids = await allowPublicMedia(true);
+        if (!ids) return;
+        if (ids.length) transition.publicMedia = ids;
       }
-      const updated = await api(path + '/' + record.id + '/' + action, { method: 'POST', body: { version: record.version }, signal });
+      const updated = await api(path + '/' + record.id + '/' + action, { method: 'POST', body: { version: record.version, ...transition }, signal });
       if (signal.aborted) return;
       accept(updated, null, revision);
-      note({ publish: '已' + (updated.visibility === 'PRIVATE' ? '私密定稿。' : '发布。'), offline: '内容已下线。',
-        trash: '已移入回收站。', restore: '内容已恢复。' }[action]);
+      saved(spec.name + { publish: '已' + (updated.visibility === 'PRIVATE' ? '私密定稿。' : '发布。'), offline: '已下线。',
+        trash: '已移入回收站。', restore: '已恢复。' }[action]);
       if (section !== 'articles') back.href = listUrl(section, !!updated.deletedAt);
     } catch (error) { await failed(error); }
-    finally { locked = false; if (!signal.aborted) refreshActions(); }
+    finally {
+      activeAction = null;
+      locked = false;
+      if (!signal.aborted) {
+        refreshActions();
+        if (!blocked && document.activeElement === document.body) {
+          const target = form.contains(focused) ? focused : actions.querySelector('[data-action="' + action + '"]') || actions.querySelector('.st-primary');
+          target?.focus({ preventScroll: true });
+        }
+      }
+    }
   }
-  async function allowPublicMedia() {
-    if (section !== 'articles' || controls.visibility.value !== 'PUBLIC') return true;
-    if (await approvePublicArticleMedia(api, signal, payload())) return true;
-    note('已取消本次操作。');
-    return false;
+  async function allowPublicMedia(publishing = false) {
+    if (section !== 'articles' || controls.visibility.value !== 'PUBLIC') return [];
+    const ids = await approvePublicArticleMedia(api, signal, payload(), publishing);
+    if (!ids && !signal.aborted) {
+      note('已取消本次操作。');
+      flash(publishing ? '已取消发布，文件仍为私密' : '已取消保存，修改仍留在编辑器中', { tone: 'info', signal });
+    }
+    return ids;
   }
   form.addEventListener('input', event => {
     if (controls[event.target.name] !== event.target) return;
     revision++;
+    if (event.target === controls.publicationTime) {
+      const previous = planning();
+      readTimeIntent();
+      if (previous !== planning()) refreshActions();
+    }
     statusLine();
-    if (!blocked) note('');
+    if (!blocked) {
+      const error = articleLengthError() || validateTime();
+      note(error, !!error);
+    }
     schedule();
   });
   form.addEventListener('submit', event => { event.preventDefault(); perform('save'); });
+  form.addEventListener('keydown', event => {
+    if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.key.toLowerCase() !== 's' || record.deletedAt) return;
+    event.preventDefault();
+    if (!event.repeat && !event.isComposing) perform('save');
+  });
   onDirty(() => dirty() || locked || bodyUploading || !!pending);
   onLeave(async () => {
-    if (bodyUploading) { note('请等待媒体上传结束。'); return false; }
-    if (locked) { note('请等待当前提交结束。'); return false; }
+    if (bodyUploading || locked) {
+      flash(bodyUploading ? '请等待媒体上传结束' : '请等待当前提交结束', { tone: 'info', signal });
+      return false;
+    }
     clearTimeout(timer);
     if (pending) await pending;
     if (!dirty()) return true;
     if (!blocked && draft() && await save(true) && !dirty()) return true;
-    return window.confirm('仍有尚未保存的修改，放弃这些修改并离开？');
+    return ask({
+      title: '放弃未保存的修改？', message: '离开后，本页未保存的' + spec.name + '修改会丢失。',
+      confirmLabel: '放弃并离开', cancelLabel: '继续编辑', tone: 'danger', signal
+    });
   });
-  signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  signal.addEventListener('abort', () => { clearTimeout(timer); clearTimeout(dueTimer); }, { once: true });
   refreshActions();
   if (section === 'articles' && !record.id) note('首次保存后，文章草稿会自动保存。');
 }

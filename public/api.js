@@ -1,7 +1,8 @@
-export async function api(path, { method = 'GET', body, signal } = {}) {
+export async function api(path, { method = 'GET', body, signal, expectedAuthor } = {}) {
   const headers = { Accept: 'application/json' };
   const multipart = body instanceof FormData;
   if (method !== 'GET' && method !== 'HEAD') headers['X-Blog-Request'] = '1';
+  if (expectedAuthor) headers['X-Blog-Expected-Author'] = expectedAuthor;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   const response = await fetch('/api/v1' + path, {
     method, headers,

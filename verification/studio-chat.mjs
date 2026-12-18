@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-// Read-only browser regression using a real running studio and a fresh profile.
+// 默认只读，明确指定隔离站点时另测在其他客户端删除会话。
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 const { BLOG_PREVIEW_URL, STUDIO_QA_USERNAME, STUDIO_QA_PASSWORD } = process.env;
 if (!BLOG_PREVIEW_URL || !STUDIO_QA_USERNAME || !STUDIO_QA_PASSWORD) {
@@ -69,14 +69,54 @@ try {
   await page.getByRole('option', { name: '跟随上次使用 · ' + effectiveModel, exact: true }).click();
   assert.equal(await picker.getAttribute('data-selection'), 'follow');
   assert.equal(await picker.locator('.ai-model-label').innerText(), effectiveModel);
-  const modes = page.getByRole('group', { name: '当前模式' });
-  await modes.getByRole('button', { name: '发布' }).click();
-  assert.equal(await page.getByLabel('文章类型').isVisible(), true);
-  assert.equal(await page.getByText('生成的文章将公开发布到博客。').isVisible(), true);
-  await modes.getByRole('button', { name: '对话' }).click();
-  assert.equal(await page.getByLabel('文章类型').isVisible(), false);
+  const composer = page.getByRole('form', { name: '写消息' });
+  const attach = composer.getByRole('button', { name: '添加附件' });
+  const send = composer.getByRole('button', { name: '发送消息' });
+  const singleChat = async () => {
+    assert.equal(await page.getByRole('group', { name: '当前模式' }).count(), 0);
+    assert.equal(await page.getByLabel('文章类型', { exact: true }).count(), 0);
+    assert.equal(await page.locator('.ai-modes, .ai-starters, .ae-dialog[open]').count(), 0);
+    assert.equal(await page.locator('.ai-thread').getByRole('button', {
+      name: /^(发布|对话|改文章|联网查资料|联网|查找旧文|想个选题|整理提纲|存为草稿|发布文章)$/
+    }).count(), 0);
+    assert.equal(await composer.getByRole('textbox').count(), 1);
+    assert.equal(await composer.getByRole('button').count(), 2);
+    assert(await attach.isVisible() && await message.isVisible() && await send.isVisible());
+    assert(await send.isEnabled());
+  };
+  await singleChat();
+  // 浏览器的原生编辑行为会把超出 maxlength 的结尾丢掉，必须以真实输入和回车验证。
+  const marker = '请只提建议，不要发布。';
+  const longText = '信'.repeat(12000);
+  const warning = page.locator('#ai-length-warning');
+  await message.fill('   ');
+  assert(await send.isDisabled());
+  await message.fill(marker);
+  await message.press('Control+Home');
+  await page.keyboard.insertText(longText);
+  assert.equal(await message.inputValue(), longText + marker);
+  assert(await warning.isVisible() && await send.isDisabled());
+  await message.press('Control+End');
+  await page.keyboard.insertText('仅作参考');
+  await message.press('Enter');
+  assert.equal(await message.inputValue(), longText + marker + '仅作参考');
+  await page.reload();
+  await warning.waitFor();
+  assert.equal(await message.inputValue(), longText + marker + '仅作参考');
+  if (process.env.QA_OUT) await page.screenshot({ path: process.env.QA_OUT + '/studio-chat-length.png' });
+  await message.fill('  ' + longText + '  ');
+  assert(await send.isEnabled() && await warning.isHidden());
+  await message.fill('待发消息留在输入框');
+  await page.goto(new URL('/admin/ai?conversation=invalid', BLOG_PREVIEW_URL).href);
+  await page.getByText('对话地址无效，已回到新对话', { exact: true }).waitFor();
+  assert.equal(new URL(page.url()).search, '');
+  assert.equal(await message.inputValue(), '待发消息留在输入框');
+  assert(await message.isEditable() && await send.isEnabled());
+  assert.deepEqual(mutations, []);
+  console.log('超长内容保留、回车拦截、刷新恢复、无效对话链接回退通过。');
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
+    await singleChat();
     const recent = page.getByRole('button', { name: '最近对话', exact: true });
     await recent.click();
     assert.equal(await recent.getAttribute('aria-expanded'), 'true');
@@ -84,11 +124,42 @@ try {
     assert.equal(await recent.getAttribute('aria-expanded'), 'false');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   }
+  const mobileNav = page.getByRole('button', { name: '写作台导航' });
+  assert.equal(await mobileNav.getAttribute('aria-expanded'), 'false');
+  await mobileNav.click();
   await nav.getByRole('link', { name: '工作台', exact: true }).click();
   await page.getByRole('heading', { name: '邮局工作台' }).waitFor();
-  assert.deepEqual(mutations, [], '仅预览或切换模式不应写入会话或发布文章');
+  assert.deepEqual(mutations, [], '切换模型、编辑草稿和查看历史不应写入会话或发布文章');
+  if (process.env.STUDIO_EDITOR_ISOLATED === 'yes') {
+    assert.equal(new URL(BLOG_PREVIEW_URL).origin, 'http://127.0.0.1:15173');
+    assert.equal(STUDIO_QA_USERNAME, 'editor-qa');
+    const headers = { 'X-Blog-Request': '1' };
+    const list = new URL('/api/v1/admin/ai/conversations', BLOG_PREVIEW_URL);
+    const created = await page.request.post(list.href, { headers });
+    assert.equal(created.status(), 200);
+    const { id } = (await created.json()).data;
+    assert(Number.isSafeInteger(id) && id > 0);
+    await page.goto(new URL('/admin/ai?conversation=' + id, BLOG_PREVIEW_URL).href);
+    await page.getByRole('button', { name: '删除当前对话' }).waitFor();
+    const text = '只提建议，当前未发送的文字';
+    await message.fill(text);
+    assert.equal((await page.request.delete(list.href + '/' + id, { headers })).status(), 200);
+    const rejected = page.waitForResponse(r => r.url() === list.href + '/' + id + '/tasks' && r.request().method() === 'POST');
+    await send.click();
+    assert.equal((await rejected).status(), 404);
+    await page.getByText(/原对话已删除，未发送的内容已保留/).waitFor();
+    assert.equal(await message.inputValue(), text);
+    assert(await message.isEditable());
+    assert.equal(await page.getByRole('button', { name: '重试原请求' }).count(), 0);
+    if (process.env.QA_OUT) await page.screenshot({ path: process.env.QA_OUT + '/studio-chat-gone.png' });
+    await page.reload();
+    await page.getByRole('button', { name: '新对话', exact: true }).click();
+    assert.equal(await message.inputValue(), '待发消息留在输入框');
+    assert.deepEqual(mutations, ['POST']);
+    console.log('异地删除后首次发送 HTTP 404，待发文字与原有新对话草稿独立保留，无自动重发。');
+  }
   assert.deepEqual(errors, []);
-  console.log('写作台导航、对话草稿、模式切换、手机抽屉和空会话检查通过。');
+  console.log('写作台导航、单一消息框、对话草稿、模型切换、手机抽屉和空会话检查通过。');
 } finally {
   await browser.close();
 }

@@ -20,8 +20,8 @@ const types = {
   '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon',
   '.avif': 'image/avif', '.woff2': 'font/woff2', '.woff': 'font/woff'
 };
-const publicPage = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about|reader)?\/?$/;
-const studioPage = /^\/admin(?:\/(?:index\.html|(?:articles|projects|tools)(?:\/(?:new|[1-9]\d*))?|ai|drafts|categories|media|settings|comments))?\/?$/;
+const publicPage = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about|reader|decisions)?\/?$/;
+const studioPage = /^\/admin(?:\/(?:index\.html|(?:articles|projects|tools)(?:\/(?:new|[1-9]\d*))?|ai|drafts|categories|media|music|settings|comments))?\/?$/;
 const backendPrefix = /^\/(?:api|media)(?:\/|$)/;
 
 function fail(res, status, detail) {

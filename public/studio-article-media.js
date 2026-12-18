@@ -1,3 +1,5 @@
+import { ask } from './studio-feedback.js';
+
 const imageMimeTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 // 封面只允许图片；正文还可插入 MP4。使用后端检测的格式决定如何展示。
@@ -45,19 +47,49 @@ function referencedMediaIds(coverMediaId, bodyMarkdown) {
   }
   if (coverMediaId != null && coverMediaId !== '') add(coverMediaId);
   // 与后端引用校验一致，手写的 Markdown 链接和图片链接都计入。
-  for (const match of (bodyMarkdown || '').matchAll(/\/media\/(\d+)/g)) add(match[1]);
+  for (const match of (bodyMarkdown || '').matchAll(/(?:^|[\s(<"'])\/media\/(\d+)(?![0-9A-Za-z_/%-]|\.[0-9A-Za-z])/g)) add(match[1]);
   return ids;
 }
 
+function mediaSummary(files, coverMediaId) {
+  const list = document.createElement('ul');
+  list.className = 'sf-files';
+  for (const file of files) {
+    const item = document.createElement('li');
+    const thumb = document.createElement('span');
+    thumb.className = 'sf-file-thumb';
+    const type = file.mime?.split('/')[1]?.toUpperCase() || '文件';
+    thumb.textContent = type.length <= 5 ? type : '文件';
+    if (imageMimeTypes.has(file.mime)) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.loading = 'lazy';
+      image.onerror = () => { thumb.textContent = type; };
+      image.src = '/media/' + file.id;
+      thumb.replaceChildren(image);
+    }
+    const name = document.createElement('div');
+    name.className = 'sf-file-name';
+    name.textContent = file.name;
+    const info = document.createElement('small');
+    const size = file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.ceil(file.size / 1024) + ' KB';
+    info.textContent = [file.id === coverMediaId ? '封面' : '正文', type, size, '#' + file.id].join(' · ');
+    name.append(info);
+    item.append(thumb, name);
+    list.append(item);
+  }
+  return list;
+}
+
 /** 作者明确公开文章时，先核对整篇文章的引用，再请作者逐项核对将要公开的文件。 */
-export async function approvePublicArticleMedia(api, signal, { coverMediaId, bodyMarkdown }) {
+export async function approvePublicArticleMedia(api, signal, { coverMediaId, bodyMarkdown }, publishing = false) {
   const needed = referencedMediaIds(coverMediaId, bodyMarkdown);
-  if (!needed.size) return true;
+  if (!needed.size) return [];
   const found = new Map();
   const size = 100;
   for (let page = 1; ; page++) {
     const { items, total } = await api('/admin/media?page=' + page + '&size=' + size, { signal });
-    if (signal.aborted) return false;
+    if (signal.aborted) return null;
     for (const item of items) {
       if (needed.has(item.id)) found.set(item.id, item);
     }
@@ -73,14 +105,16 @@ export async function approvePublicArticleMedia(api, signal, { coverMediaId, bod
     if (item.visibility === 'PRIVATE') toPublish.push(item);
     else if (item.visibility !== 'PUBLIC') throw new Error('媒体 #' + id + ' 的可见性无效。');
   }
-  if (!toPublish.length) return true;
-  const list = toPublish.map(item => '「' + item.name + '」 #' + item.id).join('\n');
-  if (!window.confirm('以下文件目前仅站主可见。公开后，访客可通过文件地址查看。\n\n' + list + '\n\n公开这些文件并继续？')) return false;
-
-  // 单个文件的可见性独立保存。重试时重新读取媒体列表，只处理仍为私密的引用。
-  for (const item of toPublish) {
-    if (signal.aborted) return false;
-    await api('/admin/media/' + item.id + '/visibility', { method: 'PUT', body: { visibility: 'PUBLIC' }, signal });
-  }
-  return !signal.aborted;
+  if (!toPublish.length) return [];
+  const scheduled = publishing === 'schedule';
+  const approved = await ask({
+    title: (scheduled ? '到时随文章公开 ' : '随文章公开 ') + toPublish.length + ' 个文件？',
+    message: scheduled ? '预约时文件仍为私密。到点发布后，知道文件地址的人都能查看。'
+      : '目前仅你可见。公开后，知道文件地址的人都能查看。',
+    content: mediaSummary(toPublish, coverMediaId), icon: 'plane', signal,
+    confirmLabel: scheduled ? '确认定时公开' : publishing ? '公开并发布' : '公开并保存', cancelLabel: '继续编辑'
+  });
+  if (!approved) return null;
+  // 授权只适用于本次提交的引用，定时发布在到期时才公开文件。
+  return toPublish.map(item => item.id);
 }

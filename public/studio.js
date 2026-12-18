@@ -1,5 +1,7 @@
 import { api as request } from './api.js';
 import { articleListUrl, articleShelfTitles, readArticleShelf } from './studio-article-shelves.js';
+import { mountActivity } from './studio-activity.js';
+import { flash } from './studio-feedback.js';
 
 const nav = document.querySelector('#studio-nav');
 const screen = document.querySelector('#studio-screen');
@@ -10,10 +12,10 @@ const form = document.querySelector('#sign-in-form');
 const authFeedback = document.querySelector('#auth-feedback');
 const identity = document.querySelector('#identity');
 const signout = document.querySelector('#signout');
-const notice = document.querySelector('#studio-notice');
 const sections = {
   desk: ['工作台', 'home'], ai: ['对话', 'chat'], drafts: [articleShelfTitles.drafts, 'pen'], articles: [articleShelfTitles.finished, 'book'], projects: ['作品展柜', 'case'],
-  tools: ['工具口袋', 'grid'], categories: ['文章分类', 'stamp'], comments: ['评论审核', 'mail'], media: ['媒体库', 'mail'], settings: ['站点设置', 'settings']
+  tools: ['工具口袋', 'grid'], music: ['背景音乐', 'music'], categories: ['文章分类', 'stamp'],
+  comments: ['评论审核', 'mail'], media: ['媒体库', 'mail'], settings: ['站点设置', 'settings']
 };
 let profile = null;
 let authGeneration = 0;
@@ -23,7 +25,6 @@ let dirty;
 let locked = true;
 let navigating = false;
 let restoration;
-let noticeTimer;
 let displayed = location.pathname + location.search;
 let historyIndex = history.state?.studioIndex ?? 0;
 history.replaceState({ studioIndex: historyIndex }, '');
@@ -53,11 +54,25 @@ function sectionPath(key) {
   if (key === 'articles' || key === 'drafts') return articleListUrl(key === 'drafts' ? 'drafts' : 'finished');
   return key === 'desk' ? '/admin/' : '/admin/' + key;
 }
-function notify(message) {
-  notice.textContent = message;
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => { notice.textContent = ''; }, 5000);
+function notify(message, duration = 3500) {
+  flash(message, { duration, tone: 'info', signal: currentPage?.signal });
 }
+const navToggle = el('button', 'st-desk-menu', '写作台导航');
+navToggle.type = 'button';
+navToggle.setAttribute('aria-expanded', 'false');
+navToggle.setAttribute('aria-controls', nav.id);
+navToggle.prepend(mark('grid'));
+navToggle.append(mark('chevron'));
+nav.before(navToggle);
+navToggle.addEventListener('click', () => {
+  navToggle.setAttribute('aria-expanded', String(navToggle.getAttribute('aria-expanded') !== 'true'));
+});
+nav.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && navToggle.getAttribute('aria-expanded') === 'true') {
+    navToggle.setAttribute('aria-expanded', 'false');
+    navToggle.focus();
+  }
+});
 for (const [key, [label, icon]] of Object.entries(sections)) {
   if (key === 'drafts' || key === 'categories') nav.append(el('p', 'st-nav-label', key === 'drafts' ? '内容管理' : '邮局管理'));
   const a = link('', sectionPath(key));
@@ -145,7 +160,7 @@ signout.addEventListener('click', async () => {
   try {
     await request('/admin/session', { method: 'DELETE' });
   } catch (error) {
-    if (error.status !== 401) { notify(error.message); return; }
+    if (error.status !== 401) { flash(error.message, { tone: 'error' }); return; }
   } finally { signout.disabled = false; }
   currentPage?.abort();
   leaveGuard = dirty = null;
@@ -233,29 +248,30 @@ function fillRecent(list, items, shelf) {
 }
 async function dashboard(root, signal) {
   root.classList.add('st-dashboard');
-  const menu = el('button', 'st-desk-menu', '写作台导航');
-  menu.type = 'button';
-  menu.setAttribute('aria-expanded', 'false');
-  menu.setAttribute('aria-controls', nav.id);
-  menu.prepend(mark('grid'));
-  menu.append(mark('chevron'));
-  nav.before(menu);
-  menu.addEventListener('click', () => {
-    menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
-  });
-  signal.addEventListener('abort', () => menu.remove(), { once: true });
   const hero = el('header', 'st-desk-hero');
   const text = el('div', 'st-desk-copy');
   const write = link('写一篇文章', '/admin/articles/new', 'st-btn st-primary');
   write.prepend(mark('pen'));
-  text.append(el('h1', '', '邮局工作台'), write);
+  const chat = link('聊聊想法', '/admin/ai', 'st-btn');
+  chat.prepend(mark('chat'));
+  const actions = el('div', 'st-actions');
+  actions.append(write, chat);
+  const today = el('time', 'st-desk-date', new Intl.DateTimeFormat('zh-CN', {
+    month: 'long', day: 'numeric', weekday: 'long'
+  }).format(new Date()));
+  today.prepend(mark('stamp'));
+  text.append(today, el('h1', '', '邮局工作台'), actions);
   hero.append(text);
   const cards = el('nav', 'st-counts');
   cards.setAttribute('aria-label', '内容概览');
   const recent = el('div', 'st-recent-panels');
   const draftPanel = recentPanel('drafts', '最近编辑的草稿');
   const finishedPanel = recentPanel('finished', '最近编辑的成稿');
-  recent.append(draftPanel.panel, finishedPanel.panel);
+  const writing = el('div', 'st-writing-column');
+  const activity = el('section', 'st-panel st-activity');
+  activity.setAttribute('aria-label', '创作足迹');
+  writing.append(draftPanel.panel, activity);
+  recent.append(writing, finishedPanel.panel);
   root.replaceChildren(hero, cards, recent);
   const totals = {};
   for (const section of ['drafts', 'articles', 'projects', 'tools']) {
@@ -302,12 +318,12 @@ async function dashboard(root, signal) {
       }
     }
   }
-  await Promise.all([loadArticles(), loadCount('projects'), loadCount('tools')]);
+  await Promise.all([loadArticles(), loadCount('projects'), loadCount('tools'),
+    mountActivity(activity, { api, signal, el, mark })]);
 }
 
 async function render() {
-  clearTimeout(noticeTimer);
-  notice.textContent = '';
+  navToggle.setAttribute('aria-expanded', 'false');
   currentPage?.abort();
   currentPage = new AbortController();
   const { signal } = currentPage;
@@ -333,7 +349,7 @@ async function render() {
   screen.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   const ctx = {
-    section, id: id || null, query, articleShelf, signal, api, go,
+    section, id: id || null, query, articleShelf, signal, api, go, notify,
     setArticleShelf: shelf => {
       if (signal.aborted) return;
       highlightSection(shelf === 'drafts' ? 'drafts' : 'articles');
@@ -349,6 +365,9 @@ async function render() {
     else if (section === 'ai') {
       const { renderAiStudio } = await import('./studio-ai.js');
       if (!signal.aborted) await renderAiStudio(view, ctx, profile.id);
+    } else if (section === 'music') {
+      const { renderMusicStudio } = await import('./studio-music.js');
+      if (!signal.aborted) await renderMusicStudio(view, ctx);
     } else if (section === 'comments') {
       const { renderModeration } = await import('./studio-discussion.js');
       if (!signal.aborted) await renderModeration(view, ctx);

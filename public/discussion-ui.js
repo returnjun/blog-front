@@ -51,20 +51,35 @@ export const statusNames = {
 const draftPrefix = 'blog.comment.draft:';
 const memoryDrafts = new Map();
 
-export function readDraft(id) {
-  const key = draftPrefix + id;
-  try { return sessionStorage.getItem(key) ?? memoryDrafts.get(key) ?? ''; }
-  catch { return memoryDrafts.get(key) || ''; }
+function draftKey(articleId, readerId) {
+  return draftPrefix + (readerId ? 'reader:' + readerId : 'guest') + ':' + articleId;
 }
 
-export function saveDraft(id, text) {
-  const key = draftPrefix + id;
+export function readDraft(articleId, readerId) {
+  const key = draftKey(articleId, readerId);
+  if (memoryDrafts.has(key)) return memoryDrafts.get(key);
+  try { return sessionStorage.getItem(key) ?? ''; }
+  catch { return ''; }
+}
+
+export function saveDraft(articleId, readerId, text) {
+  const key = draftKey(articleId, readerId);
   if (text) memoryDrafts.set(key, text);
   else memoryDrafts.delete(key);
   try {
     if (text) sessionStorage.setItem(key, text);
     else sessionStorage.removeItem(key);
   } catch { /* 当前标签页内存仍可用于切换表单。 */ }
+}
+
+// 只在游客从评论框主动登录成功后交接本篇草稿，不把已登录读者的草稿转给其他人。
+export function claimGuestDraft(articleId, readerId) {
+  if (!readerId || !/^[1-9]\d*$/.test(articleId)) return;
+  const text = readDraft(articleId, null);
+  if (text && !readDraft(articleId, readerId)) {
+    saveDraft(articleId, readerId, text);
+    saveDraft(articleId, null, '');
+  }
 }
 
 export function clearDrafts() {

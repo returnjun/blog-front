@@ -16,8 +16,11 @@
   <link rel="stylesheet" href="/article-reading-tools.css">
   <link rel="stylesheet" href="/season.css">
   <link rel="stylesheet" href="/ambient-sky.css">
+  <link rel="stylesheet" href="/music-player.css">
+  <link rel="stylesheet" href="/decisions.css">
   <script defer src="/ambient-sky.js"></script>
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/music-player.js"></script>
 </head>
 <body>
   <postal-sky class="ambient-sky" aria-hidden="true" inert></postal-sky>
@@ -33,6 +36,7 @@
         <a href="/articles"><svg class="icon"><use href="/icons.svg#book"/></svg>文章</a>
         <a href="/projects"><svg class="icon"><use href="/icons.svg#case"/></svg>作品</a>
         <a href="/tools"><svg class="icon"><use href="/icons.svg#grid"/></svg>工具</a>
+        <a href="/decisions"><svg class="icon"><use href="/icons.svg#flag"/></svg>做个大决定</a>
         <a href="/about"><svg class="icon"><use href="/icons.svg#user"/></svg>关于</a>
       </nav>
       <div class="visitor-actions">
@@ -45,6 +49,44 @@
     </div>
   </header>
   <main id="main" tabindex="-1"></main>
+  <aside class="radio" aria-label="春日部电台" hidden>
+    <audio preload="none"></audio>
+    <div class="radio-mini">
+      <button class="radio-open" type="button" aria-controls="radio-panel" aria-expanded="false" aria-label="打开春日部电台" title="春日部电台">
+        <span class="radio-vinyl" aria-hidden="true"></span>
+        <span class="radio-caption">春日部电台</span>
+      </button>
+      <button class="radio-quick" type="button" hidden></button>
+    </div>
+    <section id="radio-panel" aria-label="音乐播放器" hidden>
+      <div class="radio-header">
+        <strong><svg class="icon" aria-hidden="true"><use href="/icons.svg#music"/></svg>春日部电台</strong>
+        <button class="radio-close" type="button" aria-label="收起电台"><svg class="icon" aria-hidden="true"><use href="/icons.svg#close"/></svg></button>
+      </div>
+      <p class="radio-status" role="status"></p>
+      <button class="radio-retry" type="button" hidden>重新加载</button>
+      <div class="radio-body" hidden>
+        <div class="radio-now">
+          <span class="radio-vinyl" aria-hidden="true"></span>
+          <div><strong class="radio-title"></strong><span class="radio-artist"></span></div>
+        </div>
+        <div class="radio-timeline">
+          <span class="radio-elapsed">0:00</span>
+          <input class="radio-seek" type="range" aria-label="播放进度" value="0" min="0" max="1" step="0.1" disabled>
+          <span class="radio-length">0:00</span>
+        </div>
+        <div class="radio-controls">
+          <button type="button" class="radio-prev" aria-label="上一首"><svg class="icon" aria-hidden="true"><use href="/icons.svg#previous"/></svg></button>
+          <button type="button" class="radio-play"></button>
+          <button type="button" class="radio-next" aria-label="下一首"><svg class="icon" aria-hidden="true"><use href="/icons.svg#next"/></svg></button>
+          <button type="button" class="radio-mute"></button>
+          <input type="range" class="radio-volume" aria-label="音量" min="0" max="100" value="35">
+        </div>
+        <div class="radio-queue-head"><strong>播放列表</strong><span></span></div>
+        <ol class="radio-queue"></ol>
+      </div>
+    </section>
+  </aside>
   <footer class="site-footer"><div class="wrap footer-frame">
     <div class="footer-inner">
       <span><img src="/assets/mailbox.svg" alt="" width="21" height="26">春日部邮局</span>
@@ -90,6 +132,11 @@
         <a href="/tools" class="ticket ticket-tool">
           <span class="stamp-art"><i></i></span>
           <span class="ticket-text"><small lang="en">TOOLBOX</small><strong>工具口袋</strong><span>装些顺手的小工具</span></span>
+          <span class="ticket-end"><svg class="icon"><use href="/icons.svg#arrow"/></svg></span>
+        </a>
+        <a href="/decisions" class="ticket ticket-decision">
+          <span class="stamp-art"><i></i></span>
+          <span class="ticket-text"><small lang="en">DECISIONS</small><strong>做个大决定</strong><span>记下拿定主意的那天</span></span>
           <span class="ticket-end"><svg class="icon"><use href="/icons.svg#arrow"/></svg></span>
         </a>
       </nav>

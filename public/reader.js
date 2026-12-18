@@ -1,5 +1,6 @@
 import { api } from './api.js';
-import { action, articleReturnPath, clearDrafts, currentReader, element, feedback, link } from './discussion-ui.js';
+import { decisionReturnPath } from './decision-calendar.js';
+import { action, articleReturnPath, claimGuestDraft, clearDrafts, currentReader, element, feedback, link } from './discussion-ui.js';
 
 const steps = {
   login: { title: '读者登录', submit: '登录', path: 'session', fields: ['email', 'password'] },
@@ -12,7 +13,8 @@ const labels = { email: '邮箱', nickname: '公开昵称', password: '密码', 
 
 export async function renderReader(main, { url, signal, navigate }) {
   const paper = element('section', null, 'rd-panel rd-account');
-  const next = articleReturnPath(url.searchParams.get('next'), location.origin);
+  const board = decisionReturnPath(url.searchParams.get('next'), location.origin);
+  const next = board || articleReturnPath(url.searchParams.get('next'), location.origin);
   let email = '';
   main.replaceChildren(paper);
   document.title = '读者账户 · 春日部邮局';
@@ -34,7 +36,7 @@ export async function renderReader(main, { url, signal, navigate }) {
       showForm('login', '已退出读者账户。');
     });
     paper.replaceChildren(element('h1', '读者账户'), element('h2', reader.nickname),
-      element('p', reader.email, 'rd-meta'), link(next ? '回到文章' : '浏览文章', next || '/articles'), logout, note);
+      element('p', reader.email, 'rd-meta'), link(board ? '回到做个大决定' : next ? '回到文章' : '浏览文章', next || '/articles'), logout, note);
   }
 
   function showForm(step, message = '') {
@@ -53,7 +55,22 @@ export async function renderReader(main, { url, signal, navigate }) {
       input.required = true;
       if (key === 'email') input.value = email;
       if (key === 'nickname') input.maxLength = 50;
-      if (key === 'code') { input.spellcheck = false; input.autocapitalize = 'none'; }
+      if (key === 'code') {
+        // 文本输入保留首位的零，同时让手机显示数字键盘。
+        input.inputMode = 'numeric';
+        input.pattern = '[0-9]{6}';
+        input.maxLength = 6;
+        input.placeholder = '6 位数字';
+        input.title = '请输入邮件中的 6 位数字验证码';
+        input.spellcheck = false;
+        input.addEventListener('paste', event => {
+          const value = event.clipboardData?.getData('text')?.trim();
+          if (/^[0-9]{6}$/.test(value)) {
+            event.preventDefault();
+            input.value = value;
+          }
+        });
+      }
       const field = element('label', key === 'password' && step !== 'login' ? '新密码（至少 8 个字符）' : labels[key]);
       field.append(input);
       controls[key] = input;
@@ -72,7 +89,32 @@ export async function renderReader(main, { url, signal, navigate }) {
     else {
       choice('返回登录', 'login');
       if (step === 'register' || step === 'forgot') choice('已收到验证码', step === 'register' ? 'verify' : 'reset');
-      if (step === 'verify' || step === 'reset') choice('重新获取验证码', step === 'verify' ? 'register' : 'forgot');
+      if (controls.code) {
+        const hint = element('p', '验证码 15 分钟内有效。没收到？请查找「春日部邮局」，也看看垃圾邮件。', 'rd-meta');
+        form.insertBefore(hint, controls.code.parentElement.nextSibling);
+        const resend = action('重新发送验证码', async () => {
+          if (!controls.email.reportValidity() || send.disabled) return;
+          email = controls.email.value.trim();
+          const mode = step === 'verify' ? 'register' : 'forgot';
+          busy(true);
+          note.textContent = '正在重新发送…';
+          try {
+            await api('/reader/' + steps[mode].path, { method: 'POST', body: { email }, signal });
+            if (signal.aborted) return;
+            controls.code.value = '';
+            note.textContent = '已提交重发请求，请使用最新一封邮件中的验证码。';
+            controls.code.focus();
+          } catch (error) {
+            if (!signal.aborted) note.textContent = error.message;
+          } finally { busy(false); }
+        }, 'rd-text-button');
+        options.append(resend);
+      }
+    }
+    function busy(value) {
+      send.disabled = value;
+      controls.email.readOnly = value;
+      for (const button of options.querySelectorAll('button')) button.disabled = value;
     }
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -84,29 +126,31 @@ export async function renderReader(main, { url, signal, navigate }) {
         note.textContent = '密码至少需要 8 个字符，UTF-8 编码后最多为 72 字节。';
         return;
       }
-      send.disabled = true;
-      for (const button of options.querySelectorAll('button')) button.disabled = true;
+      busy(true);
       note.textContent = '正在提交…';
       try {
         const result = await api('/reader/' + path, { method: 'POST', body, signal });
         if (signal.aborted) return;
         if (step === 'login') {
+          if (next && !board) claimGuestDraft(url.searchParams.get('commentDraft'), result.id);
           if (next) await navigate(next);
           else account(result);
         } else if (step === 'register' || step === 'forgot') {
-          showForm(step === 'register' ? 'verify' : 'reset', '请查收邮箱并粘贴验证码。');
+          showForm(step === 'register' ? 'verify' : 'reset', step === 'register'
+            ? '如果该邮箱可以注册，请查收验证码。已注册的读者可返回登录。'
+            : '如果该邮箱可以重设密码，请查收验证码。');
         } else {
           showForm('login', step === 'verify' ? '注册成功，可以使用邮箱登录。' : '密码已更新，请重新登录。');
         }
       } catch (error) {
         if (!signal.aborted) note.textContent = error.message;
       } finally {
-        send.disabled = false;
-        for (const button of options.querySelectorAll('button')) button.disabled = false;
+        busy(false);
       }
     });
     paper.replaceChildren(heading, form, options);
-    if (next) paper.append(link('返回原文', next));
+    if (controls.code && email) controls.code.focus();
+    if (next) paper.append(link(board ? '返回做个大决定' : '返回原文', board ? board.split('#')[0] : next));
   }
 
   async function load() {

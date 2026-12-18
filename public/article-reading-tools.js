@@ -153,6 +153,17 @@ export function mountReadingTools(view, layout, article, signal) {
   const root = document.documentElement;
   const header = document.querySelector('.site-header--pinned');
   const viewport = window.visualViewport;
+  // Markdown arrives after the browser's initial fragment lookup. Images above
+  // the destination may still change its document position after that first jump.
+  let fragment;
+  try { fragment = decodeURIComponent(location.hash.slice(1)); } catch { /* malformed fragment */ }
+  let landing = sections.findIndex(({ heading }) => heading.id === fragment);
+  if (landing >= 0) {
+    const release = () => { landing = -1; };
+    for (const event of ['pointerdown', 'wheel', 'touchstart', 'keydown', 'hashchange']) {
+      window.addEventListener(event, release, { once: true, passive: true, capture: true, signal });
+    }
+  }
   let nearTop = 0;
   let nearEnd = 0;
   let inset = 0;
@@ -163,7 +174,7 @@ export function mountReadingTools(view, layout, article, signal) {
   let active = -1;
   function paint() {
     frame = 0;
-    const y = window.scrollY;
+    let y = window.scrollY;
     if (dirty) {
       // Read layout in one pass after reflow. Scrolling only compares cached numbers.
       inset = header.getBoundingClientRect().height
@@ -178,7 +189,12 @@ export function mountReadingTools(view, layout, article, signal) {
       root.style.setProperty('--reading-dock-space', dockBox.height + 'px');
       nearTop = box.top + y - inset;
       nearEnd = box.bottom + y - dockBox.top;
+      const oldTop = offsets[landing];
       offsets = sections.map(({ heading }) => heading.getBoundingClientRect().top + y);
+      if (landing >= 0 && (oldTop == null || Math.abs(oldTop - offsets[landing]) > 1)) {
+        sections[landing].heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+        y = window.scrollY;
+      }
       dirty = false;
     }
     // The last line entering the viewport finishes the route, even for a short letter.
@@ -216,11 +232,6 @@ export function mountReadingTools(view, layout, article, signal) {
   if (outline) observer.observe(outline.rail);
   if (document.fonts) document.fonts.addEventListener('loadingdone', remeasure, { signal });
 
-  // The SPA inserts the Markdown after the browser's first fragment lookup.
-  let fragment;
-  try { fragment = decodeURIComponent(location.hash.slice(1)); } catch { /* malformed fragment */ }
-  const target = sections.find(({ heading }) => heading.id === fragment);
-  if (target) target.heading.scrollIntoView({ block: 'start' });
   paint();
   signal.addEventListener('abort', () => {
     observer.disconnect();

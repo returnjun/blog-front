@@ -25,7 +25,7 @@ function banner(section, settings) {
   return header;
 }
 
-function filters(section, params, categories, categoryError) {
+function filters(section, params, categories, categoryError, navigate) {
   const box = node('section', 'cat-filters');
   box.setAttribute('aria-label', '筛选' + sections[section].name);
   const article = section === 'articles';
@@ -85,7 +85,7 @@ function filters(section, params, categories, categoryError) {
     event.preventDefault();
     const submitted = new URLSearchParams();
     for (const [field, value] of new FormData(form)) submitted.set(field, value.trim());
-    location.assign(pageUrl(section, submitted));
+    navigate(pageUrl(section, submitted));
   });
   if (sections[section].fields.some(field => params.get(field))) {
     form.append(link('清除筛选', '/' + section, 'cat-reset'));
@@ -93,16 +93,16 @@ function filters(section, params, categories, categoryError) {
   box.append(choicesNav, form);
   if (categoryError) {
     const note = node('p', 'cat-warning', '分类列表暂时无法读取。');
-    note.append(retryButton());
+    note.append(retryButton(navigate));
     box.append(note);
   }
   return box;
 }
 
-function retryButton() {
+function retryButton(navigate) {
   const retry = node('button', 'cat-reset', '重新加载');
   retry.type = 'button';
-  retry.addEventListener('click', () => location.reload());
+  retry.addEventListener('click', () => navigate(location.href, false));
   return retry;
 }
 
@@ -137,11 +137,11 @@ function statusPanel(heading, message, action, mark = 'mail') {
   return panel;
 }
 
-function errorPanel(error, section) {
+function errorPanel(error, section, navigate) {
   if (error.status === 404) {
     return statusPanel('内容暂不可见', '这封来信尚未公开，或地址已经变更。', link('返回' + sections[section].title, '/' + section, 'cat-button'));
   }
-  return statusPanel('暂时无法读取', error.message || '请稍后再试。', retryButton());
+  return statusPanel('暂时无法读取', error.message || '请稍后再试。', retryButton(navigate));
 }
 
 function pager(section, params, page, last) {
@@ -153,7 +153,7 @@ function pager(section, params, page, last) {
   return nav;
 }
 
-async function list(view, section, url, settings, signal) {
+async function list(view, section, url, settings, signal, navigate) {
   const params = url.searchParams;
   const args = new URL(pageUrl(section, params), url).searchParams;
   const requested = Number(params.get('page'));
@@ -167,9 +167,9 @@ async function list(view, section, url, settings, signal) {
   ]);
   if (signal?.aborted) return;
   view.replaceChildren(banner(section, settings));
-  if (section !== 'tools') view.append(filters(section, params, categories.value || [], categories.status === 'rejected'));
+  if (section !== 'tools') view.append(filters(section, params, categories.value || [], categories.status === 'rejected', navigate));
   if (result.status === 'rejected') {
-    view.append(errorPanel(result.reason, section));
+    view.append(errorPanel(result.reason, section, navigate));
     return;
   }
   const { items, total } = result.value;
@@ -242,8 +242,8 @@ export async function renderCatalog(root, { url, settings, signal, navigate }) {
   view.append(loading);
   try {
     if (slug) await detail(view, section, decodeURIComponent(slug), about, settings, signal, navigate);
-    else await list(view, section, url, settings, signal);
+    else await list(view, section, url, settings, signal, navigate);
   } catch (error) {
-    if (!signal?.aborted) view.replaceChildren(crumb(label), errorPanel(error, section));
+    if (!signal?.aborted) view.replaceChildren(crumb(label), errorPanel(error, section, navigate));
   }
 }

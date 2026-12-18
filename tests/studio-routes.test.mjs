@@ -29,13 +29,14 @@ test('访客页和写作台在前端独立提供，旧页面路径不会转发',
   const home = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   for (const route of ['/admin', '/admin/', '/admin/index.html', '/admin/articles/new',
     '/admin/drafts', '/admin/drafts/?page=2', '/admin/articles?inTrash=true', '/admin/comments?status=PENDING',
-    '/admin/ai', '/admin/ai?conversation=18',
+    '/admin/ai', '/admin/ai?conversation=18', '/admin/music',
     '/admin/articles/18', '/admin/tools/2', '/admin/projects?page=2', '/admin/categories', '/admin/media', '/admin/settings']) {
     const response = await fetch(new URL(route, address));
     assert.equal(response.status, 200, route);
     assert.equal(await response.text(), studio, route);
   }
   assert.equal(await (await fetch(address)).text(), home);
+  assert.equal(await (await fetch(new URL('/decisions?date=2026-12-13', address))).text(), home);
   assert.equal(await (await fetch(new URL('/reader?next=/articles/example', address))).text(), home);
   for (const route of ['/admin/admin.js', '/admin/admin.css', '/admin/unknown', '/admin/drafts/18', '/missing-asset.css']) {
     const response = await fetch(new URL(route, address));

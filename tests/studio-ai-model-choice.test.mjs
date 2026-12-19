@@ -1,6 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { modelDisplay, modelRequestFields, restoreDraftModel } from '../public/studio-ai-model-choice.js';
+import { modelDisplay, modelRequestFields, restoreDraftModel, refreshDraftModel } from '../public/studio-ai-model-choice.js';
+
+test('固定默认模型允许临时覆盖，刷新配置后只清除旧版选择', () => {
+  const draft = { content: '继续写', modelOverride: 'once', modelGatewayVersion: 3 };
+  assert.equal(refreshDraftModel(draft, 3), false);
+  assert.equal(modelDisplay(draft, 'default', false).kind, 'manual');
+  assert.equal(refreshDraftModel(draft, 4), true);
+  assert.deepEqual(modelDisplay(draft, 'default', false),
+    { kind: 'fixed', prefix: '固定默认模型', name: 'default' });
+  assert.equal(draft.content, '继续写');
+  assert.deepEqual(modelRequestFields(draft.modelOverride), {});
+});
+
+test('切换网关不改写已提交的请求，尚未读取设置时保留选择', () => {
+  const draft = { modelOverride: 'once' };
+  assert.equal(refreshDraftModel(draft, undefined), false);
+  draft.pending = { model: 'original' };
+  assert.equal(refreshDraftModel(draft, 2), false);
+  assert.equal(modelDisplay(draft, 'default', false).name, 'original');
+});
 
 test('旧空草稿或仅切了发布模式的草稿不会把旧模型当成偏好', () => {
   for (const saved of [{}, { model: 'old', mode: 'PUBLISH', content: '  ', images: [], attachments: [] }]) {

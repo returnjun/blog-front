@@ -1,0 +1,70 @@
+/* The review stays on the writing desk, above both sunny and snowy scenery. */
+.ae-dialog {
+  position: fixed; margin: auto; width: min(710px, 94vw); max-width: none; padding: 0;
+  max-height: min(88dvh, 880px); border: 1px solid var(--st-control-line); border-radius: 17px;
+  box-shadow: 0 18px 64px #19354932; background: var(--paper); color: var(--ink);
+}
+.ae-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+.ae-dialog::backdrop { background: color-mix(in srgb, var(--ink) 34%, transparent); }
+.ae-dialog::before {
+  content: ""; flex: 0 0 5px; opacity: .72; margin-inline: 10px;
+  background: repeating-linear-gradient(-52deg, var(--red) 0 10px,transparent 10px 20px,var(--st-mark) 20px 30px,transparent 30px 40px);
+}
+.ae-dialog > header, .ae-dialog > footer, .ae-dialog h2, .ae-row, .ae-ticket, .ae-expose label {
+  display: flex; align-items: center; gap: 10px;
+}
+.ae-dialog > header { flex: none; justify-content: space-between; padding: 18px 24px 12px; }
+.studio .ae-dialog h2 { margin: 0; font-size: 22px; line-height: 1.35; letter-spacing: -.025em; }
+.ae-dialog h2 .ai-icon { color: var(--red); width: 24px; height: 24px; }
+.ae-dialog .ae-close { min-height: 34px; padding: 7px; }
+.ae-main { padding: 4px 24px 22px; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.ae-dialog .ae-hint { color: var(--quiet); margin: 7px 0; font-size: 13px; }
+.ae-dialog > footer { flex-wrap: wrap; justify-content: end; padding: 14px 24px; border-top: 1px dashed var(--st-control-line); }
+.ae-dialog > footer :is(.ae-hint, .ae-discard, .st-text-link) { margin-inline-end: auto; font-size: 13px; }
+.ae-dialog > footer, .ae-dialog > .ae-error { flex: none; }
+.ae-error { padding: 9px 24px; color: var(--red); font-size: 14px; margin: 0; }
+.ae-error:empty, .ae-dialog > footer:empty { display: none; }
+.ae-row { flex-wrap: wrap; min-width: 0; }
+.ae-dialog :is(button, input) { font-family: inherit; }
+.ae-ticket span { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.ae-dialog small, .ae-ticket small { color: var(--quiet); font-size: 12px; }
+.ae-target, .ae-ticket { background: var(--st-soft); border: 1px solid var(--st-soft-line); border-radius: 11px; padding: 14px; }
+.ae-target { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px 10px; margin-bottom: 16px; }
+.ae-target strong { font-size: 17px; }
+.ae-target .ae-hint { margin: 0; grid-column: 1; }
+.ae-images { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); gap: 10px; margin: 12px 0; }
+.ae-image { display: grid; text-align: left; padding: 7px; gap: 3px; border-radius: 8px; border: 1px solid var(--line); }
+.ae-dialog figure.ae-image { margin: 0; font-size: 14px; }
+.ae-image img { width: 100%; height: 108px; object-fit: contain; background: var(--st-soft); border-radius: 6px; }
+.ae-change { display: flex; flex-wrap: wrap; gap: 5px 9px; border-bottom: 1px dashed var(--line); padding-block: 9px; font-size: 14px; }
+.ae-change strong { min-width: 70px; }
+.ae-change ins, .ae-change del { padding: 1px 6px; border-radius: 4px; }
+.ae-change ins { text-decoration: none; }
+.ae-diff { font-size: 14px; line-height: 1.75; border-radius: 9px; border: 1px solid var(--line); overflow: hidden; }
+.ae-diff summary { cursor: pointer; color: var(--quiet); font-size: 13px; padding: 8px 11px; }
+.ae-diff :is(.ae-added,.ae-removed,.ae-same) { display: grid; grid-template-columns: 20px minmax(0,1fr); padding: 9px 12px; white-space: pre-wrap; }
+.ae-added, .ae-change ins { background: #e4f3e9; color: #244d39; }
+.ae-removed, .ae-change del { background: #fceae6; color: #8b372e; }
+.ae-expose { margin-top: 14px; padding: 13px; color: var(--ink); background: var(--st-letter); border-radius: 9px; font-size: 14px; }
+.ae-expose label { color: var(--red); font-weight: 600; margin-top: 6px; cursor: pointer; }
+.studio .ae-expose input[type=checkbox] { width: 18px; min-height: 18px; flex: none; accent-color: var(--green); }
+.ae-ticket { max-width: 430px; margin: 12px 0 0; font-size: 14px; }
+.ae-ticket > .ai-icon { color: var(--red); width: 22px; height: 22px; }
+.ae-ticket .st-btn { flex: none; }
+@container (max-width: 490px) {
+  .ae-ticket { flex-wrap: wrap; padding: 10px; }
+}
+@media (max-width: 550px) {
+  .ae-dialog { max-height: 93dvh; }
+  .ae-dialog > header { padding: 12px 14px; }
+  .ae-dialog .ae-main { padding: 2px 14px 14px; }
+  .ae-dialog > footer { gap: 8px; padding: 10px 14px; }
+  .ae-dialog .st-btn { font-size: 13px; min-height: 36px; padding: 6px 9px; }
+  .ae-dialog .ae-error { padding: 7px 14px; }
+  .studio .ae-dialog h2 { font-size: 18px; }
+  .ae-images { grid-template-columns: 1fr 1fr; }
+  .ae-ticket .ai-icon { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ae-dialog[open] { animation: ai-paper-in .18s ease-out; }
+}

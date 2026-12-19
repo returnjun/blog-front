@@ -2,7 +2,8 @@ import { action, element, feedback } from './discussion-ui.js';
 import { ask } from './studio-feedback.js';
 import MarkdownIt from './vendor/markdown-it/markdown-it.mjs';
 import { discardUpload, downloadPath, enableFileDrop, fileLimits, fileSize, uploadFile, validateFiles } from './studio-ai-files.js';
-import { modelDisplay, modelRequestFields, restoreDraftModel } from './studio-ai-model-choice.js';
+import { modelDisplay, modelRequestFields, refreshDraftModel, restoreDraftModel } from './studio-ai-model-choice.js';
+import { gatewaySettings } from './studio-ai-gateway.js';
 import { conversationHistory } from './studio-ai-history.js';
 import { historicalReviews } from './studio-article-assistant.js';
 import { completedRequest, composerState, matches, maxMessageLength, payloadFor, processing, recoverableTask, submitPath, taskPath, taskSummary } from './studio-ai-tasks.js';
@@ -66,6 +67,7 @@ markdown.renderer.rules.link_open = (tokens, i, options, env, renderer) => {
 };
 
 const icons = {
+  settings: 'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   search: 'M18 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 5 6',
   chat: 'M21 11.5a9 9 0 0 1-9 9H4l1-3.7A9 9 0 1 1 21 11.5Z',
   trash: 'M3 6h18 M9 6V3h6v3 M5.5 6l1 14a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1l1-14 M10 10v7 M14 10v7',
@@ -111,9 +113,9 @@ function fileCard(file) {
   return link;
 }
 
-function modelPicker(api, signal, choose) {
+function modelPicker(api, signal, choose, persist) {
   let effectiveModel = '', lastUsedModel = null, available = [], draft = {}, latestLoad = 0;
-  let loading = false, catalogueError = '';
+  let loading = false, catalogueError = '', followLast = true, gatewayVersion, fallbackModel = '';
   const root = element('div', null, 'ai-model-picker');
   const trigger = action('', () => popup.hidden ? open() : close(true), 'ai-model-trigger');
   const label = element('span', '', 'ai-model-label');
@@ -145,10 +147,11 @@ function modelPicker(api, signal, choose) {
   root.append(trigger, popup);
 
   function updateLabel() {
-    const display = modelDisplay(draft, effectiveModel);
-    label.textContent = display.name;
+    if (refreshDraftModel(draft, gatewayVersion)) persist();
+    const display = modelDisplay(draft, effectiveModel, followLast);
+    label.textContent = display.kind === 'follow' && fallbackModel ? '备用 · ' + fallbackModel : display.name;
     trigger.dataset.selection = display.kind;
-    const caption = '选择模型，当前：' + (display.kind === 'manual' ? '' : display.prefix + ' · ') + display.name;
+    const caption = '选择模型，当前：' + (display.kind === 'manual' ? '' : display.prefix + ' · ') + label.textContent;
     trigger.title = caption;
     trigger.setAttribute('aria-label', caption);
   }
@@ -159,11 +162,12 @@ function modelPicker(api, signal, choose) {
     const options = [];
     const ids = ['', ...available];
     if (selected && !available.includes(selected)) ids.push(selected);
+    const automatic = modelDisplay({}, effectiveModel, followLast).prefix + (fallbackModel ? ' · 备用 ' + fallbackModel : '');
     for (const id of ids) {
-      const name = id || '跟随上次使用' + (effectiveModel ? ' · ' + effectiveModel : '');
+      const name = id || automatic + (effectiveModel ? ' · ' + effectiveModel : '');
       if (term && !name.toLowerCase().includes(term)) continue;
       const option = action(name, () => {
-        choose(id);
+        choose(id, gatewayVersion);
         close(true);
       }, 'ai-model-option');
       option.dataset.model = id;
@@ -179,6 +183,7 @@ function modelPicker(api, signal, choose) {
     if (focusedId !== undefined) (active || search).focus({ preventScroll: true });
     status.textContent = loading ? '正在读取模型…' : catalogueError || (!options.length ? '没有匹配的模型。'
       : selected && !available.includes(selected) ? '本次选择的模型不在当前列表中，可重新选择。'
+      : !term && !followLast ? '手动选择仅用于本次消息，之后恢复默认模型。'
       : !term && !selected && effectiveModel && !lastUsedModel ? '还没有成功使用的记录，将使用配置的默认模型。'
       : !term && !selected && lastUsedModel && lastUsedModel !== effectiveModel ? '上次成功使用的 ' + lastUsedModel + ' 当前不可用，将使用 ' + effectiveModel + '。' : '');
     status.hidden = !status.textContent;
@@ -199,6 +204,14 @@ function modelPicker(api, signal, choose) {
     search.focus({ preventScroll: true });
     void load();
   }
+  function configured(config) {
+    followLast = config.followLast !== false;
+    gatewayVersion = config.version;
+    effectiveModel = followLast ? '' : config.defaultModel;
+    fallbackModel = followLast ? config.defaultModel : '';
+    available = [];
+    lastUsedModel = null;
+  }
   async function load() {
     if (signal.aborted) return;
     const generation = ++latestLoad;
@@ -210,12 +223,22 @@ function modelPicker(api, signal, choose) {
       if (typeof result?.effectiveModel !== 'string' || !result.effectiveModel || !Array.isArray(result.models))
         throw new Error('模型列表格式有误。');
       effectiveModel = result.effectiveModel;
+      fallbackModel = '';
       lastUsedModel = result.lastUsedModel || null;
+      followLast = result.followLast !== false;
+      gatewayVersion = result.gatewayVersion;
       available = [...new Set(result.models.filter(id => typeof id === 'string' && id.length))];
     } catch (error) {
-      if (!signal.aborted && generation === latestLoad) {
-        catalogueError = error.message || '暂时无法读取模型列表。';
-        effectiveModel = '';
+      if (signal.aborted || generation !== latestLoad) return;
+      catalogueError = error.message || '暂时无法读取模型列表。';
+      effectiveModel = '';
+      fallbackModel = '';
+      lastUsedModel = null;
+      available = [];
+      // Some gateways support chat but do not expose a model catalogue.
+      if (error.status === 503) {
+        const config = await api('/admin/ai/gateway', { signal }).catch(() => null);
+        if (config && !signal.aborted && generation === latestLoad) configured(config);
       }
     } finally {
       if (!signal.aborted && generation === latestLoad) {
@@ -258,7 +281,13 @@ function modelPicker(api, signal, choose) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void load();
   }, { signal });
-  return { root, sync, load };
+  function changed(config) {
+    close();
+    configured(config);
+    updateLabel();
+    void load();
+  }
+  return { root, sync, load, changed };
 }
 
 export async function renderAiStudio(root, { api, signal, query, replace, onDirty, onLeave, notify }, ownerId) {
@@ -321,13 +350,20 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   const topbar = element('header', null, 'ai-topbar');
   const topActions = element('div', null, 'ai-topbar-actions');
   topActions.append(history.menu, newButton);
-  const models = modelPicker(api, signal, id => {
+  const models = modelPicker(api, signal, (id, version) => {
     if (operation || draft.pending) return;
     draft.modelOverride = id;
+    draft.modelGatewayVersion = version;
     persist(); controls();
-  });
+  }, persist);
+  const gateway = gatewaySettings({ api, signal, icon, iconButton, saved(config) {
+    models.changed(config);
+    changes?.postMessage('gateway');
+    notify('模型设置已保存，' + (config.followLast ? '将跟随上次使用的模型。' : '默认使用 ' + config.defaultModel + '。'));
+  } });
+  changes?.addEventListener('message', ({ data }) => { if (data === 'gateway') void models.load(); }, { signal });
   const options = element('div', null, 'ai-options');
-  options.append(models.root, removeCurrent);
+  options.append(models.root, gateway.button, removeCurrent);
   topbar.append(topActions, caption, options);
   const conversation = element('div', null, 'ai-conversation');
   const welcome = element('div', null, 'ai-welcome');
@@ -392,10 +428,10 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   dropPrompt.hidden = true;
   dropPrompt.append(icon('file'), element('strong', '松开以添加附件'), element('span', fileLimits));
   shell.append(history.aside, history.scrim, panel, dropPrompt);
-  root.replaceChildren(shell, history.dialog, reviews.modal);
-  onDirty(() => operation === 'upload' || reviews.busy());
+  root.replaceChildren(shell, history.dialog, reviews.modal, gateway.dialog);
+  onDirty(() => operation === 'upload' || reviews.busy() || gateway.saving());
   onLeave(async () => {
-    if (reviews.busy()) return false;
+    if (reviews.busy() || gateway.saving()) return false;
     if (operation !== 'upload') return true;
     const version = viewVersion;
     const leave = await ask({

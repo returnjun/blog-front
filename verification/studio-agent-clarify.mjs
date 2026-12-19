@@ -1,0 +1,104 @@
+import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const env=process.env, base=env.BLOG_PREVIEW_URL;
+if (base!=='http://127.0.0.1:15173' || env.STUDIO_QA_USERNAME!=='editor-qa' ||
+    !env.STUDIO_QA_PASSWORD || env.STUDIO_EDITOR_ISOLATED!=='yes') throw Error('仅限独立验收环境');
+const {chromium}=createRequire(import.meta.url)(env.PLAYWRIGHT_PATH || 'playwright');
+const browser=await chromium.launch({executablePath:env.BROWSER_EXECUTABLE});
+try {
+ const ctx=await browser.newContext({baseURL:base,locale:'zh-CN',viewport:{width:1280,height:920}});
+ const guest=await browser.newContext({baseURL:base});
+ const api='/api/v1/admin';
+ const headers={'X-Blog-Request':'1'};
+ const call=async (path,data,status=200)=>{
+   const r=data ? await ctx.request.post(api+path,{headers,data}):await ctx.request.get(api+path);
+   const body=await r.json();
+   assert.equal(r.status(),status,body.info);
+   assert.equal(body.code,'0000',body.info);
+   return body.data;
+ };
+ assert.equal((await call('/session',{username:env.STUDIO_QA_USERNAME,password:env.STUDIO_QA_PASSWORD})).username,'editor-qa');
+ const code=randomUUID().slice(0,7);
+ const article=id=>call('/articles/'+id);
+ const count=async()=> (await call('/articles')).total;
+ let id;
+ const tab=await ctx.newPage();
+ const message=async (content,extra={})=>{
+   const prefix=id?'/ai/conversations/'+id:'/ai';
+   const requestId=randomUUID();
+   const data={action:'AUTO',requestId,content,model:env.STUDIO_AGENT_MODEL||'gpt-4o',...extra};
+   let task=await call(prefix+'/tasks',data,202);
+   id=task.conversationId;
+   console.log('202',id,content);
+   for(let n=0;n<300 && ['RUNNING','QUEUED'].includes(task.state);n++){
+     await sleep(1500);
+     task=await call(prefix+'/tasks/'+requestId);
+   }
+   assert.equal(task.state,'DONE',task.error);
+   const messages=(await call('/ai/conversations/'+id)).messages;
+   const text=messages.at(-1).content;
+   console.log('助手',text.slice(0,180));
+   assert.equal((await call(prefix+'/tasks',data,202)).assistantMessageId,task.assistantMessageId);
+   return text;
+ };
+ const snap=async name=>{
+   await tab.goto('/admin/ai?conversation='+id);
+   await tab.locator('.ai-assistant .ai-content').last().waitFor();
+   if(env.QA_OUT) await tab.screenshot({path:join(env.QA_OUT,'agent-'+name+'.png'),animations:'disabled'});
+ };
+ const title='远行手记'+code;
+ const create=()=>call('/articles',{title,bodyMarkdown:'还在路上。',articleType:'DIARY',visibility:'PRIVATE'});
+ const a=await create(),b=await create();
+ const before=await count();
+ const question=await message('请将《'+title+'》的摘要改成“夏天的路”，其他不动。');
+ assert(question.includes('#'+a.id) && question.includes('#'+b.id));
+ assert.equal((await article(a.id)).version,0);
+ assert.equal((await article(b.id)).version,0);
+ await snap('disambiguate');
+ await message('选 #'+b.id+'，按刚才的要求改。');
+ assert.equal((await article(a.id)).version,0);
+ assert.equal((await article(b.id)).summary,'夏天的路');
+ assert.equal(await count(),before);
+ await snap('clarified');
+ id=null;
+ await message('帮我写一篇新技术博客并直接公开发布。');
+ assert.equal(await count(),before);
+ const name='日志排查'+code;
+ await message('主题是如何读懂应用日志。标题请用《'+name+'》，80字即可，发布日期为2025年6月1日。');
+ assert.equal(await count(),before+1);
+ const found=(await call('/articles?q='+encodeURIComponent(name))).items;
+ assert.equal(found.length,1);
+ const live=await article(found[0].id);
+ assert.equal(live.status,'PUBLISHED');
+ assert.equal(live.visibility,'PUBLIC');
+ assert.equal(live.articleType,'TECH');
+ assert.equal(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(live.publishedAt)),'2025-06-01');
+ assert.equal((await guest.request.get('/api/v1/articles/'+live.slug)).status(),200);
+ await snap('published');
+ console.log('按编号仅改目标、缺主题追问后发布、发布日期、重复请求幂等均通过',b.id,live.id);
+ id=null;
+ const newDraft=(title,bodyMarkdown)=>call('/articles',{title,bodyMarkdown,articleType:'DIARY',visibility:'PRIVATE'});
+ const first=await newDraft('灯下'+code,'灯下有一封橘色的信。');
+ const second=await newDraft('北京的雪'+code,'雪中有一辆绿色的自行车。');
+ await message('把《'+first.title+'》的摘要改成“入夜”。');
+ assert.equal((await article(first.id)).summary,'入夜');
+ await message('把'+second.title+'这篇文章的摘要改为“冬季”。');
+ assert.equal((await article(second.id)).summary,'冬季');
+ assert.equal((await article(first.id)).version,1);
+ const answer=await message('请阅读本站《'+first.title+'》的原文，信是什么颜色？只回答，不要修改。');
+ assert.match(answer,/橘|橙/);
+ assert.equal((await article(first.id)).version,1);
+ await message('把这篇的摘要改成“夏天”。');
+ assert.equal((await article(first.id)).summary,'夏天');
+ assert.equal((await article(second.id)).version,1);
+ const replacement='编号 '+second.id;
+ await message('把刚才那篇标题改为《'+replacement+'》，其他不动。');
+ assert.equal((await article(first.id)).title,replacement);
+ assert.equal((await article(second.id)).version,1);
+ await snap('references');
+ console.log('明确标题优先、只读指代、新标题内编号均通过',first.id,second.id);
+} finally {await browser.close()}

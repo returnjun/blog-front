@@ -89,6 +89,7 @@ function listUrl(section, trash, page = 1) {
 
 function publicUrl(section, record) {
   if (!record.id || record.deletedAt || record.status !== 'PUBLISHED' || record.visibility === 'PRIVATE') return null;
+  if (section === 'articles' && record.slug === 'about') return '/about';
   return (section === 'tools' ? '/catalog/tools/' : '/' + section + '/') + encodeURIComponent(record.slug);
 }
 
@@ -594,9 +595,11 @@ async function renderEditor(root, ctx) {
   let editorAddress = location.pathname + location.search;
   let [record, categories] = await Promise.all([
     id === 'new' ? { status: 'DRAFT' } : api(path + '/' + id, { signal }),
-    section === 'articles' ? api('/admin/categories', { signal }) : []
+    section === 'articles' && id !== 'about' ? api('/admin/categories', { signal }) : []
   ]);
   if (signal.aborted) return;
+  const about = section === 'articles' && (id === 'about' || record?.slug === 'about');
+  if (about && !record) record = { title: '关于我', status: 'DRAFT', articleType: 'PAGE', visibility: 'PUBLIC', slug: 'about' };
 
   const form = el('form', null, 'sc-editor');
   let coverField;
@@ -612,6 +615,11 @@ async function renderEditor(root, ctx) {
   const returnFilters = readArticleFilters(query);
   const back = link('← 返回' + spec.heading, listUrl(section, !!record.deletedAt || query.get('inTrash') === 'true', returnPage), 'sc-back');
   function syncArticleLocation() {
+    if (id === 'about') {
+      back.href = '/admin/';
+      back.textContent = '← 返回工作台';
+      return;
+    }
     const shelf = articleShelf(record);
     if (previousShelf && previousShelf !== shelf) returnPage = 1;
     previousShelf = shelf;
@@ -634,14 +642,21 @@ async function renderEditor(root, ctx) {
   page.setAttribute('aria-label', '撰写' + spec.name);
   const settings = el('fieldset', null, 'sc-properties st-panel');
   settings.setAttribute('aria-label', '投递设置');
-  const propertiesHeading = el('h2', '投递设置');
+  const propertiesHeading = el('h2', about ? '页面设置' : '投递设置');
   propertiesHeading.prepend(icon('stamp'));
   settings.append(propertiesHeading);
+  if (about) {
+    const hint = el('p', '公开发布后，访客可从导航栏的「关于」读到这封信。此页不开放评论。', 'sc-about-hint');
+    settings.append(hint);
+  }
   const keys = [spec.title, ...(section === 'tools' ? [] : ['summary']), spec.body, ...spec.metadata];
   const controls = {};
   let bodyEditor, surface, refreshTime, bodyUploading = false;
   for (const key of keys) {
     const { wrapper, control } = createField(key, record, section, categories);
+    if (about && ['articleType', 'slug', 'categoryId', 'tags', 'contentDate', 'featuredRank'].includes(key))
+      wrapper.hidden = true;
+    if (about && key === 'title') wrapper.querySelector('label').textContent = '页面标题';
     controls[key] = control;
     const isMetadata = spec.metadata.includes(key);
     (isMetadata ? settings : page).append(wrapper);
@@ -693,7 +708,7 @@ async function renderEditor(root, ctx) {
     }
   }
   const report = el('p', '', 'sc-report');
-  const discussionSetting = section === 'articles' ? commentSetting(settings, ctx) : null;
+  const discussionSetting = section === 'articles' && !about ? commentSetting(settings, ctx) : null;
   report.setAttribute('role', 'status');
   const conflict = el('div', null, 'sc-conflict');
   conflict.hidden = true;
@@ -834,7 +849,7 @@ async function renderEditor(root, ctx) {
     articleLengthError();
     validateTime();
     discussionSetting?.show(record.id, !!record.deletedAt, record.status);
-    name.textContent = (record.id ? '编辑' : '新建') + spec.name;
+    name.textContent = about ? '关于我' : (record.id ? '编辑' : '新建') + spec.name;
     coverField?.refresh();
     surface?.setReadOnly(!!record.deletedAt || locked || blocked);
     controls.slug.required = !!record.id || section !== 'articles';

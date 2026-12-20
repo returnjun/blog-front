@@ -6,7 +6,7 @@ const main = document.querySelector('#main');
 const header = document.querySelector('.site-header--pinned');
 const dialog = document.querySelector('#search-dialog');
 const searchInput = document.querySelector('#search-keyword');
-const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|about|reader|decisions)?\/?$/;
+const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|albums(?:\/[1-9]\d*)?|about|reader|decisions)?\/?$/;
 const typeNames = { TECH: '技术', LIFE: '生活', DIARY: '日记', PAGE: '独立页面' };
 let currentPage;
 let settingsRequest;
@@ -162,13 +162,17 @@ async function renderPage() {
   const url = new URL(location.href);
   displayedRoute = url.pathname + url.search;
   const section = url.pathname === '/index.html' ? '' : url.pathname.split('/')[1] || '';
-  const navPath = '/' + (section === 'catalog' ? 'tools' : section);
+  const navPath = url.pathname.replace(/\/$/, '') === '/articles/about' ? '/about' : '/' + (section === 'catalog' ? 'tools' : section);
   for (const link of document.querySelectorAll('.site-nav a, .visitor-actions .reader-account')) {
     if (link.getAttribute('href') === navPath) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   if (!section) {
     main.replaceChildren(document.querySelector('#home-template').content.cloneNode(true));
+    const { mountPublicActivity, mountAlbumPreview } = await import('./postcards.js');
+    if (signal.aborted) return;
+    mountPublicActivity(main.querySelector('.public-activity'), signal);
+    mountAlbumPreview(main.querySelector('.home-albums'), signal);
     const card = main.querySelector('.weather-card');
     import('./weather-card.js').then(({ mountWeatherCard }) => {
       if (!signal.aborted) mountWeatherCard(card, { signal });
@@ -184,6 +188,9 @@ async function renderPage() {
     trackPublicPage(signal);
     showPostmark(config, signal);
     await showInbox(config, signal);
+  } else if (section === 'albums') {
+    const { renderAlbums } = await import('./albums.js');
+    if (!signal.aborted) await renderAlbums(main, { url, signal, settings: config });
   } else if (section === 'decisions') {
     const { renderDecisionBoard } = await import('./decisions.js');
     if (!signal.aborted) await renderDecisionBoard(main, { url, signal, settings: config, navigate });

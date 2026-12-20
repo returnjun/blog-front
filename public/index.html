@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/ambient-sky.css">
   <link rel="stylesheet" href="/music-player.css">
   <link rel="stylesheet" href="/decisions.css">
+  <link rel="stylesheet" href="/postcards.css">
   <script defer src="/ambient-sky.js"></script>
   <script type="module" src="/app.js"></script>
   <script type="module" src="/music-player.js"></script>
@@ -36,6 +37,7 @@
         <a href="/articles"><svg class="icon"><use href="/icons.svg#book"/></svg>文章</a>
         <a href="/projects"><svg class="icon"><use href="/icons.svg#case"/></svg>作品</a>
         <a href="/tools"><svg class="icon"><use href="/icons.svg#grid"/></svg>工具</a>
+        <a href="/albums"><svg class="icon"><use href="/icons.svg#image"/></svg>相册</a>
         <a href="/decisions"><svg class="icon"><use href="/icons.svg#flag"/></svg>做个大决定</a>
         <a href="/about"><svg class="icon"><use href="/icons.svg#user"/></svg>关于</a>
       </nav>
@@ -141,6 +143,7 @@
         </a>
       </nav>
       <div class="home-columns">
+        <div class="home-letters">
         <section class="inbox paper-panel" aria-labelledby="inbox-heading">
           <header class="panel-head">
             <div class="panel-title"><span class="section-icon"><svg class="icon"><use href="/icons.svg#mail"/></svg></span><h2 id="inbox-heading">最新来信</h2></div>
@@ -154,7 +157,9 @@
           </div>
           <div class="letter-list" aria-live="polite" aria-busy="true">正在收取来信…</div>
         </section>
-        <aside class="home-side" aria-label="到访信息">
+        <section class="home-albums paper-panel" aria-label="光影相册"></section>
+        </div>
+        <aside class="home-side" aria-label="到访信息与创作足迹">
           <section class="weather-card paper-panel" aria-label="当地天气"></section>
           <section class="daily paper-panel">
             <header class="panel-head"><div class="panel-title"><span class="section-icon"><svg class="icon"><use href="/icons.svg#stamp"/></svg></span><h2>今日邮戳</h2></div></header>
@@ -165,6 +170,7 @@
             <button type="button" class="stamp-button"><svg class="icon"><use href="/icons.svg#stamp"/></svg><span>盖个到访戳</span></button>
             <span class="stamp-feedback" role="status"></span>
           </section>
+          <section class="public-activity paper-panel" aria-label="创作足迹"></section>
         </aside>
       </div>
     </div>

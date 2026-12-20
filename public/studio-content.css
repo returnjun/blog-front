@@ -144,3 +144,4 @@
   .sc-visit { margin-left: 0; }
   .sc-savebar { bottom: 3px; padding: 12px; }
 }
+.sc-about-hint { color: var(--quiet); background: var(--tint); border-radius: 9px; padding: 12px 14px; margin: 0; font-size: 13px; line-height: 1.8; }

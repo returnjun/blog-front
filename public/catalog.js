@@ -198,7 +198,8 @@ async function detail(view, section, slug, about, settings, signal, navigate) {
     import('./article-presentation.js')
   ]);
   if (signal?.aborted) return;
-  const articleStats = section === 'articles' && item.articleType !== 'PAGE' ? node('span', 'cat-readership') : null;
+  about = section === 'articles' && (about || item.slug === 'about');
+  const articleStats = section === 'articles' && !about && item.articleType !== 'PAGE' ? node('span', 'cat-readership') : null;
   if (articleStats) {
     articleStats.hidden = true;
     articleStats.title = '阅读量按浏览器在 30 分钟内去重；本文在线为最近 90 秒的活跃访客';
@@ -215,7 +216,17 @@ async function detail(view, section, slug, about, settings, signal, navigate) {
   }
   trackPublicPage(signal, articleStats ? { slug: item.slug, articleStats } : undefined);
   document.title = itemTitle(item) + (settings?.site_name ? ' · ' + settings.site_name : '');
-  if (section === 'articles') {
+  if (about) {
+    view.dataset.section = 'about';
+    const { mountPublicActivity, albumInvitation } = await import('./postcards.js');
+    if (signal.aborted) return;
+    const side = node('aside', 'author-side');
+    const calendar = node('section', 'public-activity paper-panel');
+    calendar.setAttribute('aria-label', '创作足迹');
+    side.append(calendar, albumInvitation());
+    view.append(side);
+    mountPublicActivity(calendar, signal);
+  } else if (section === 'articles') {
     const { renderDiscussion } = await import('./discussion.js');
     if (!signal.aborted) await renderDiscussion(view, item, signal, navigate);
   }

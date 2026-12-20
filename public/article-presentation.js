@@ -63,10 +63,10 @@ export function renderArticleLetter(item, {
     date.dateTime = item.contentDate;
     meta.append(date);
   }
-  if (meta.childElementCount) header.append(meta);
+  if (!about && meta.childElementCount) header.append(meta);
   if (item.summary) header.append(node('p', 'cat-lead', item.summary));
   const itemTags = tags(item, section);
-  if (itemTags.childElementCount) header.append(itemTags);
+  if (!about && itemTags.childElementCount) header.append(itemTags);
   article.append(header);
   const cover = media(item, section === 'tools' ? 'cat-tool-icon' : 'cat-cover');
   if (cover) article.append(cover);

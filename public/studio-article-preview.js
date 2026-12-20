@@ -89,7 +89,7 @@ export function articlePreviewButton({ signal, readArticle, readSettings, onOpen
       if (!dialog.open || viewRequest.signal.aborted) return;
       const settings = article.publishedAt ? await readSettings(viewRequest.signal).catch(() => null) : null;
       if (!dialog.open || viewRequest.signal.aborted) return;
-      const letter = await renderArticleLetter(article, { settings, preview: true });
+      const letter = await renderArticleLetter(article, { settings, preview: true, about: article.slug === 'about' });
       if (dialog.open && !viewRequest.signal.aborted) page.replaceChildren(letter);
     } catch (error) {
       if (error.status === 401) dismiss();

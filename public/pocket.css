@@ -1,0 +1,41 @@
+.home-pocket { min-width: 0; padding: clamp(14px, 1.85vw, 24px); }
+.pocket-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(10px, 1.4vw, 18px); margin-top: 16px; }
+.pocket-tools a {
+  --edge: #dfceae;
+  min-width: 0; display: flex; gap: clamp(8px, 1.1vw, 17px); align-items: center;
+  padding: 12px clamp(12px, 1.5vw, 22px); border: 1px solid var(--edge);
+  border-radius: 12px; background: radial-gradient(#6e5b370f .7px, transparent 1px) 0 0/6px 6px, #fbefd7;
+  box-shadow: 0 3px 0 -1px #4f5b3514;
+}
+.pocket-tools a.pocket-future {
+  --edge: #c8d5c1;
+  background: repeating-linear-gradient(-58deg, #6e83670a 0 1px, transparent 1px 6px), #e8efdf;
+}
+[data-season=snow] .pocket-tools a { --edge: #d9ccca; background-color: #f8e9e4; }
+[data-season=snow] .pocket-tools .pocket-future { --edge: #bbd2df; background-color: #e4f1fa; }
+.pocket-tools a:hover { border-color: var(--quiet); }
+.pocket-tools img { max-width: 31%; height: auto; flex: none; }
+.pocket-tools strong { display: block; color: var(--ink); font-size: clamp(16px, 1.45vw, 23px); line-height: 1.4; }
+.pocket-tools small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.55; color: var(--green); }
+.pocket-tools .icon { color: var(--green); margin-left: auto; width: 16px; }
+.cat-page .pocket-tools { margin-block: 20px 28px; }
+.cat-page .pocket-tools a { padding-block: 22px; }
+.cat-page a.pocket-date { color: var(--red); border: 1px dashed currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .pocket-tools img { transition: transform .2s ease; }
+  .pocket-tools a:hover img { transform: rotate(-5deg) translateY(-3px); }
+}
+@media (min-width: 701px) and (max-width: 1010px), (max-width: 590px) {
+  .home-pocket .pocket-tools { grid-template-columns: 1fr; }
+  .home-pocket .pocket-tools img { width: 77px; }
+  .home-pocket .pocket-tools a { padding-block: 8px; }
+}
+@media (max-width: 620px) {
+  .cat-page .pocket-tools { grid-template-columns: 1fr; }
+  .cat-page .pocket-tools a { padding-block: 14px; }
+  .cat-page .pocket-tools img { width: 90px; }
+}
+@media (max-width: 350px) {
+  .pocket-tools .icon { display: none; }
+  .pocket-tools small { font-size: 11px; }
+}

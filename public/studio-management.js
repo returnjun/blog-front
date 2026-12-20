@@ -17,8 +17,8 @@ function node(tag, className, text) {
   return element;
 }
 
-function button(label, action, primary = false) {
-  const element = node('button', 'st-btn' + (primary ? ' st-primary' : ''), label);
+function button(label, action) {
+  const element = node('button', 'st-btn', label);
   element.type = 'button';
   element.addEventListener('click', action);
   return element;
@@ -45,10 +45,9 @@ function input(name, value, type = 'text') {
   return control;
 }
 
-function heading(title, action) {
+function heading(title) {
   const header = node('header', 'st-head mg-heading');
   header.append(node('h1', '', title));
-  if (action) header.append(action);
   return header;
 }
 
@@ -72,111 +71,6 @@ function guardChanges(ctx, state, changed) {
   });
 }
 
-function categoryForm(category, save, cancel) {
-  const form = node('form', 'mg-category-fields');
-  const name = input('name', category?.name);
-  name.required = true;
-  name.maxLength = 100;
-  const slug = input('slug', category?.slug);
-  slug.required = true;
-  slug.pattern = '[a-z0-9]+(-[a-z0-9]+)*';
-  slug.maxLength = 100;
-  slug.spellcheck = false;
-  const order = input('sortOrder', category?.sortOrder ?? 0, 'number');
-  order.min = '0';
-  order.max = '2147483647';
-  order.step = '1';
-  const actions = node('div', 'st-actions mg-actions');
-  actions.append(submit('保存分类'), button('取消', cancel));
-  form.append(field('分类名称', name), field('分类标识', slug, '小写字母、数字，词间用短横线连接。'),
-    field('排序', order, '小的排在前面。'), actions);
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    save({ name: name.value.trim(), slug: slug.value, sortOrder: Number(order.value) }, event.submitter);
-  });
-  const changed = () => name.value !== (category?.name ?? '') || slug.value !== (category?.slug ?? '')
-    || Number(order.value) !== (category?.sortOrder ?? 0);
-  return { form, changed };
-}
-
-async function categories(ctx, state) {
-  const endpoint = '/admin/categories';
-  let entries = await ctx.api(endpoint, { signal: ctx.signal });
-  if (ctx.signal.aborted) return;
-  const editor = panel();
-  const list = panel();
-  let editedId;
-  let changed = () => false;
-  guardChanges(ctx, state, () => changed());
-
-  function closeEditor() {
-    editedId = undefined;
-    changed = () => false;
-    editor.hidden = true;
-    editor.replaceChildren();
-  }
-  function discard() {
-    return !changed() || ask({
-      title: '放弃分类修改？', message: '当前填写的分类信息还没有保存。',
-      confirmLabel: '放弃修改', cancelLabel: '继续编辑', tone: 'danger', signal: ctx.signal
-    });
-  }
-  async function edit(entry) {
-    if (!await discard() || ctx.signal.aborted) return;
-    editedId = entry?.id;
-    const fields = categoryForm(entry, (data, submitter) => state.run(async () => {
-      const saved = await ctx.api(entry ? endpoint + '/' + entry.id : endpoint, {
-        method: entry ? 'PUT' : 'POST', body: data, signal: ctx.signal
-      });
-      if (ctx.signal.aborted) return;
-      entries = entries.filter(item => item.id !== saved.id);
-      entries.push(saved);
-      entries.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-      closeEditor();
-      drawList();
-      state.message('已保存分类「' + saved.name + '」。');
-    }, submitter), async () => { if (await discard() && !ctx.signal.aborted) closeEditor(); });
-    changed = fields.changed;
-    editor.hidden = false;
-    editor.replaceChildren(node('h2', '', entry ? '编辑分类' : '新建分类'), fields.form);
-    fields.form.elements.name.focus();
-  }
-  async function remove(entry, trigger) {
-    const editing = editedId === entry.id && changed();
-    if (!await ask({
-      title: '删除分类？', message: '将删除分类「' + entry.name + '」。' + (editing ? '未保存的修改也会丢失。' : ''),
-      confirmLabel: '删除分类', tone: 'danger', signal: ctx.signal
-    })) return;
-    state.run(async () => {
-      await ctx.api(endpoint + '/' + entry.id, { method: 'DELETE', signal: ctx.signal });
-      if (ctx.signal.aborted) return;
-      entries = entries.filter(item => item.id !== entry.id);
-      if (editedId === entry.id) closeEditor();
-      drawList();
-      state.message('已删除分类「' + entry.name + '」。');
-    }, trigger, '删除中…');
-  }
-  function drawList() {
-    const rows = node('div', 'mg-rows');
-    for (const entry of entries) {
-      const row = node('article', 'mg-row');
-      const info = node('div', 'mg-item');
-      info.append(node('h3', '', entry.name), node('p', 'mg-meta', entry.slug + ' · 排序 ' + entry.sortOrder));
-      const actions = node('div', 'st-actions mg-actions');
-      const removeButton = button('删除', event => remove(entry, event.currentTarget));
-      removeButton.classList.add('mg-remove');
-      actions.append(button('编辑', () => edit(entry)), removeButton);
-      row.append(info, actions);
-      rows.append(row);
-    }
-    list.replaceChildren(node('h2', '', '已有分类（' + entries.length + '）'),
-      entries.length ? rows : node('p', 'mg-empty', '还没有文章分类。'));
-  }
-  closeEditor();
-  drawList();
-  state.fields.replaceChildren(heading('文章分类', button('新建分类', () => edit(null), true)), editor, list);
-}
-
 function fileSize(bytes) {
   if (bytes < 1024) return bytes + ' B';
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
@@ -184,7 +78,7 @@ function fileSize(bytes) {
 }
 
 function mediaRow(item, state, toggle, remove) {
-  const row = node('article', 'mg-row mg-media-row');
+  const row = node('article', 'mg-media-row');
   const path = '/media/' + item.id;
   const ready = item.status === 'READY';
   const thumb = node('div', 'mg-thumb');
@@ -451,12 +345,11 @@ export async function renderManagement(root, ctx) {
     const field = event.target;
     if (field !== field.form?.querySelector(':invalid:not(fieldset)')) return;
     const label = field.labels?.[0]?.querySelector('.mg-label')?.textContent || '输入内容';
-    const hint = field.validity.patternMismatch ? '请使用小写字母、数字和短横线。' : field.validationMessage;
-    state.message('请检查「' + label + '」，' + hint, true);
+    state.message('请检查「' + label + '」，' + field.validationMessage, true);
   }, true);
   fields.append(node('p', 'mg-hint', '正在读取…'));
   try {
-    await ({ categories, media, settings })[ctx.section](ctx, state);
+    await ({ media, settings })[ctx.section](ctx, state);
   } catch (error) {
     if (ctx.signal.aborted) return;
     state.message(error.message, true);

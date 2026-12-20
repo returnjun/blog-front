@@ -11,7 +11,7 @@ const stages = { DEVELOPING: '开发中', COMPLETED: '已完成', MAINTAINING: '
 const statuses = { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下线' };
 const sections = {
   articles: { name: '文章', heading: '文章手记', mark: 'book', title: 'title', body: 'bodyMarkdown',
-    metadata: ['articleType', 'visibility', 'slug', 'categoryId', 'tags', 'contentDate', 'publicationTime', 'coverMediaId', 'featuredRank'] },
+    metadata: ['articleType', 'visibility', 'slug', 'tags', 'contentDate', 'publicationTime', 'coverMediaId', 'featuredRank'] },
   projects: { name: '作品', heading: '作品展柜', mark: 'case', title: 'name', body: 'bodyMarkdown',
     metadata: ['slug', 'developmentStage', 'techStack', 'repositoryUrl', 'demoUrl', 'coverMediaId', 'featuredRank', 'sortOrder'] },
   tools: { name: '工具', heading: '工具口袋', mark: 'grid', title: 'name', body: 'description',
@@ -21,7 +21,7 @@ const fields = {
   title: ['文章标题', 'text'], name: ['名称', 'text'], summary: ['摘要', 'multiline'],
   bodyMarkdown: ['Markdown 正文', 'markdown'], description: ['Markdown 说明', 'markdown'],
   articleType: ['文章类型', types, 'TECH'], developmentStage: ['开发阶段', stages, 'DEVELOPING'],
-  slug: ['网址标识', 'text'], categoryId: ['文章分类', 'category'], visibility: ['可见性', visibility, 'PRIVATE'],
+  slug: ['网址标识', 'text'], visibility: ['可见性', visibility, 'PRIVATE'],
   tags: ['标签', 'list'], techStack: ['技术栈', 'list'], contentDate: ['记录日期', 'date'],
   publicationTime: ['发布时间', 'datetime-local'],
   coverMediaId: ['封面媒体 ID', 'media'], iconMediaId: ['图标媒体 ID', 'media'],
@@ -291,19 +291,15 @@ function publicationField(wrapper, label, input) {
   };
 }
 
-function createField(key, record, section, categories) {
+function createField(key, record, section) {
   const [caption, type, initial] = fields[key];
   const labelText = key === 'name' ? sections[section].name + '名称' : caption;
   const wrapper = el('div', null, 'sc-field');
   const label = el('label', labelText);
   let control;
-  if (typeof type === 'object' || type === 'category') {
+  if (typeof type === 'object') {
     control = el('select');
-    const options = type === 'category' ? [['', '未分类'], ...categories.map(c => [c.id, c.name])] : Object.entries(type);
-    if (type === 'category' && record.categoryId != null && !categories.some(c => c.id === record.categoryId)) {
-      options.push([record.categoryId, '当前分类 #' + record.categoryId]);
-    }
-    for (const [value, title] of options) control.add(new Option(title, value));
+    for (const [value, title] of Object.entries(type)) control.add(new Option(title, value));
   } else if (['markdown', 'multiline', 'list'].includes(type)) {
     control = el('textarea');
     control.rows = type === 'markdown' ? 15 : 2;
@@ -357,7 +353,7 @@ function readValue(key, control, record) {
     if (!raw || !control.validity.valid) return null;
     return new Date(raw + '+08:00').toISOString();
   }
-  if (['number', 'category', 'media'].includes(type)) return raw === '' ? null : Number(raw);
+  if (['number', 'media'].includes(type)) return raw === '' ? null : Number(raw);
   if (type === 'list') {
     const original = record[key] || [];
     return raw === original.join('\n') ? original : raw.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
@@ -593,10 +589,7 @@ async function renderEditor(root, ctx) {
   const spec = sections[section];
   const path = '/admin/' + section;
   let editorAddress = location.pathname + location.search;
-  let [record, categories] = await Promise.all([
-    id === 'new' ? { status: 'DRAFT' } : api(path + '/' + id, { signal }),
-    section === 'articles' && id !== 'about' ? api('/admin/categories', { signal }) : []
-  ]);
+  let record = id === 'new' ? { status: 'DRAFT' } : await api(path + '/' + id, { signal });
   if (signal.aborted) return;
   const about = section === 'articles' && (id === 'about' || record?.slug === 'about');
   if (about && !record) record = { title: '关于我', status: 'DRAFT', articleType: 'PAGE', visibility: 'PUBLIC', slug: 'about' };
@@ -653,8 +646,8 @@ async function renderEditor(root, ctx) {
   const controls = {};
   let bodyEditor, surface, refreshTime, bodyUploading = false;
   for (const key of keys) {
-    const { wrapper, control } = createField(key, record, section, categories);
-    if (about && ['articleType', 'slug', 'categoryId', 'tags', 'contentDate', 'featuredRank'].includes(key))
+    const { wrapper, control } = createField(key, record, section);
+    if (about && ['articleType', 'slug', 'tags', 'contentDate', 'featuredRank'].includes(key))
       wrapper.hidden = true;
     if (about && key === 'title') wrapper.querySelector('label').textContent = '页面标题';
     controls[key] = control;

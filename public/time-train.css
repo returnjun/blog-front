@@ -1,0 +1,113 @@
+.time-train {
+  --train-ink: #493e32;
+  --train-steam: #cfceb8;
+  --train-track: #78947c;
+  --train-ahead: #d3d6c7;
+  --train-trim: #548774;
+  --train-paint: #d75a41;
+  --train-ticket: #f7edd4;
+  min-width: 0;
+  padding: clamp(14px, 1.85vw, 23px);
+  container-type: inline-size;
+}
+[data-season="snow"] .time-train {
+  --train-ink: #2f4559;
+  --train-steam: #bfd5de;
+  --train-track: #698fa7;
+  --train-ahead: #d1dfe8;
+  --train-trim: #6591a6;
+  --train-paint: #d15d66;
+  --train-ticket: #e4f1f6;
+}
+.time-train .panel-title h2 { font-size: clamp(18px, 8cqi, 23px); }
+.time-train .section-icon .cat-icon { width: 20px; height: 20px; }
+.time-train .panel-head time {
+  color: var(--quiet);
+  font: bold 14px/1.2 "Courier New", monospace;
+  letter-spacing: .05em;
+}
+.train-lines { display: grid; gap: 9px; margin: 15px 0 17px; }
+.train-journey {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) 3.3em;
+  gap: clamp(8px, 4cqi, 14px);
+  min-height: 28px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 600;
+}
+.train-journey:nth-child(2) { --train-paint: #558c73; --train-trim: #bf6046; }
+.train-journey:nth-child(3) { --train-paint: #e7a548; }
+.train-journey:nth-child(4) { --train-paint: #639cb8; }
+.train-journey strong {
+  justify-self: end;
+  color: var(--green);
+  font: bold 14px/1.2 "Courier New", monospace;
+}
+.train-rail {
+  position: relative;
+  height: 5px;
+  margin-top: 20px;
+  background: linear-gradient(to right, var(--train-track) var(--progress), var(--train-ahead) var(--progress));
+  border-radius: 2px;
+}
+.train-rail::before {
+  content: "";
+  position: absolute;
+  inset: 1px 0;
+  background: repeating-linear-gradient(90deg, transparent 0 2px, var(--paper) 2px 7px);
+}
+.train-rail svg {
+  position: absolute;
+  width: 38px;
+  height: 23px;
+  bottom: calc(100% - 1px);
+  left: var(--progress);
+  transform: translateX(calc(-1 * var(--progress)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .train-rail svg { animation: train-arrival .95s cubic-bezier(.3,.1,.24,1); }
+  @keyframes train-arrival { from { left: 0; transform: translateX(0); } }
+}
+.train-ticket {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px 12px;
+  padding: 11px clamp(10px, 5cqi, 17px);
+  border-radius: 7px;
+  background:
+    radial-gradient(circle at left center, var(--paper) 5px, transparent 6px),
+    radial-gradient(circle at right center, var(--paper) 5px, transparent 6px),
+    linear-gradient(110deg, var(--train-ticket), var(--tint));
+}
+.train-ticket span { display: block; font-size: 12px; color: var(--green); }
+.train-ticket time { display: inline-block; margin-left: .6em; }
+.train-ticket strong { display: block; margin-top: 3px; font-size: 17px; }
+.train-countdown {
+  white-space: nowrap;
+  min-height: 42px;
+  padding-left: clamp(8px, 4cqi, 16px);
+  border-left: 1px dashed var(--train-track);
+  color: var(--green);
+  font-size: 13px;
+  line-height: 42px;
+}
+.train-countdown b {
+  font: bold 29px/1 Georgia, serif;
+  color: var(--red);
+  vertical-align: -2px;
+}
+@container (max-width: 238px) {
+  .time-train .panel-head time { display: none; }
+  .train-ticket { gap: 4px; }
+  .train-ticket strong { font-size: 15px; }
+  .train-ticket span, .train-countdown { font-size: 12px; }
+  .train-countdown b { font-size: 23px; }
+}
+@media (max-width: 700px) {
+  .time-train { padding: 17px; }
+  .time-train .panel-title h2 { font-size: 20px; }
+}

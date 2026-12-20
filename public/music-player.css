@@ -129,7 +129,10 @@
   .radio .radio-open { min-width: 40px; }
   body:has(#main :is(textarea, input, [contenteditable=true]):focus) .radio { visibility: hidden; }
 }
-@media (max-width: 1720px) {
-  .site-footer:not(.reading-dock) .footer-frame { padding-bottom: 70px; }
+@media (max-width: 560px) {
+  /* 窄屏上为实际显示的迷你电台留出一行，其他宽度与签名并排。 */
+  .radio:not([hidden]) ~ .site-footer:not(.reading-dock) {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
 }
 @media print { .radio { display: none; } }

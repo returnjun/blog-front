@@ -1,0 +1,253 @@
+/* 春日部邮局相册 · 沿用写作台两套季节色与相纸边框 */
+.sa-studio {
+  min-inline-size: 0;
+  margin: 0;
+  container: albums / inline-size;
+  background-image: repeating-linear-gradient(-50deg, #ca705c 0 9px, transparent 9px 19px, var(--st-mark) 19px 28px, transparent 28px 38px);
+  background-size: 100% 4px;
+  background-repeat: no-repeat;
+}
+.sa-studio[aria-busy=true] { cursor: progress; }
+.sa-studio .sc-heading { flex-wrap: wrap; gap: 14px; }
+.sa-summary, .sa-count, .sa-status, .sa-description, .sa-note, .sa-empty p, .sa-browser small {
+  font-size: .86rem;
+  color: var(--quiet);
+}
+.sa-summary { margin: 18px 0 25px; border-bottom: 1px dashed var(--line); padding-bottom: 14px; }
+.sa-shelf, .sa-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 231px), 1fr));
+  gap: 24px 22px;
+}
+.sa-empty {
+  grid-column: 1/-1;
+  text-align: center;
+  padding: clamp(32px, 7vw, 62px) 15px;
+  border-radius: 12px;
+  background: radial-gradient(var(--st-tint) 1px, transparent 1.5px) center / 9px 9px, var(--st-soft);
+}
+.sa-empty p { margin: 8px 0 0; text-wrap: balance; }
+.sa-postcard {
+  display: block;
+  width: min(190px, 84%);
+  aspect-ratio: 1.57;
+  margin: 0 auto 30px;
+  background: var(--season-scene) 73% 50% / cover no-repeat;
+  border: 7px solid var(--st-control);
+  border-bottom-width: 19px;
+  outline: 1px solid var(--line);
+  box-shadow: 5px 5px 0 var(--st-tint), 8px 9px 0 var(--st-control-line), 6px 14px 15px #20352418;
+  transform: rotate(-5deg);
+}
+.sa-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  min-width: 0;
+}
+.sa-sleeve {
+  margin: 5px 0 14px;
+  position: relative;
+  isolation: isolate;
+  background: var(--st-control);
+  border: 1px solid var(--st-soft-line);
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: 0 3px 0 var(--st-soft);
+}
+.sa-sleeve::before, .sa-sleeve::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -6px 4% 55%;
+  border: 1px solid var(--st-soft-line);
+  background: var(--st-tint);
+  border-radius: 9px;
+}
+.sa-sleeve::after { z-index: -2; inset: -10px 9% 65%; background: var(--st-soft); }
+.sa-cover, .sa-frame {
+  display: grid;
+  place-items: center;
+  position: relative;
+  border-radius: 6px;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: var(--st-soft);
+}
+.sa-cover > .cat-icon { width: 42px; height: 42px; color: var(--st-mark); stroke-width: 1.2; }
+.sa-cover img, .sa-frame .image-viewer-trigger, .sa-frame img, .sa-choice img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sa-total, .sa-new, .sa-remove {
+  position: absolute;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: white;
+  background: #162f3eb8;
+  font-weight: 650;
+  font-size: 12px;
+}
+.sa-total { bottom: 14px; right: 14px; }
+.sa-info { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.sa-info strong { color: var(--ink); font-size: 1.08rem; }
+.sa-visibility { background: var(--st-soft); border-radius: 5px; color: var(--quiet); padding: 3px 8px; flex: none; }
+.sa-visibility[data-visibility=PUBLIC] { background: var(--st-tint); color: var(--green); }
+.sa-description { margin-top: 5px; }
+.sa-info strong, .sa-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-card:hover .sa-sleeve { border-color: var(--st-mark); }
+.sa-card:hover strong { color: var(--green); text-decoration: underline; text-underline-offset: .19em; }
+.sa-back, .sa-delete, .sa-select, .sa-move, .sa-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--green);
+  background: transparent;
+  border: 0;
+  padding: 5px;
+  font-size: .84rem;
+  font-weight: 600;
+  min-height: 34px;
+  border-radius: 6px;
+}
+.sa-back .cat-icon, .sa-move:nth-child(2) .cat-icon { transform: rotate(180deg); }
+.sa-back:hover, .sa-delete:hover { text-decoration: underline; }
+.sa-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, 27%);
+  gap: 14px 18px;
+  margin: 26px 0 18px;
+}
+.sa-fields .st-field:last-child { grid-column: 1/-1; }
+.sa-drop, .sa-foot, .sa-options, .sa-pager { display: flex; align-items: center; gap: 10px; }
+.sa-drop {
+  border: 1px dashed var(--st-mark);
+  border-radius: 12px;
+  padding: 19px;
+  background: var(--st-soft);
+  flex-wrap: wrap;
+}
+.sa-drop.sa-drag { outline: 2px solid var(--green); background: var(--st-tint); }
+.sa-drop > .cat-icon {
+  width: 46px;
+  height: 46px;
+  color: var(--green);
+  background: var(--paper);
+  padding: 10px;
+  border: 1px solid var(--st-soft-line);
+  border-radius: 5px;
+  transform: rotate(-7deg);
+  margin-right: 5px;
+}
+.sa-hint { flex: 1 0 204px; }
+.sa-hint small { display: block; color: var(--quiet); margin-top: 2px; }
+.sa-status { margin: 10px 0 0; color: var(--green); }
+.sa-status:empty, .sa-photos:empty { display: none; }
+.sa-status.st-error, .sa-delete { color: var(--red); }
+.sa-count { margin: 16px 0; }
+.sa-photos {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 215px), 1fr));
+  list-style: none;
+  gap: 18px;
+  padding: 0;
+  margin: 0 0 24px;
+}
+.sa-photo {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--st-soft-line);
+  border-radius: 10px;
+  background: var(--st-control);
+}
+.sa-photo:has(.sa-select[aria-pressed=true]) { border-color: var(--st-mark); box-shadow: 0 0 0 2px var(--st-tint); }
+.sa-frame .image-viewer-trigger:focus-visible { outline-offset: -3px; }
+.sa-new { top: 7px; left: 7px; pointer-events: none; }
+.sa-remove {
+  color: white;
+  top: 7px;
+  right: 7px;
+  min-height: 30px;
+  width: 30px;
+  border-radius: 50%;
+  background: #162f3eb8;
+}
+.sa-remove:hover { background: var(--red); }
+.studio .sa-photo input:not([type=checkbox]) { padding: 7px 9px; font-size: .84rem; }
+.sa-options { gap: 4px; flex-wrap: wrap; }
+.sa-select { margin-right: auto; padding-inline: 8px; }
+.sa-select[aria-pressed=true], .sa-select:hover, .sa-move:hover:enabled { background: var(--st-tint); }
+.sa-move { width: 34px; color: var(--quiet); border: 1px solid var(--st-soft-line); }
+.sa-foot {
+  position: sticky;
+  bottom: 10px;
+  z-index: 2;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 12px 0;
+  margin-bottom: -12px;
+  background: var(--paper);
+  border-top: 1px dashed var(--line);
+  box-shadow: 0 14px 0 var(--paper);
+}
+.sa-note { flex: 1; min-width: 120px; }
+.sa-delete { margin-right: auto; }
+.sa-delete + .sa-note { text-align: right; }
+.sa-browser { display: grid; gap: 12px; }
+.sa-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 9px; }
+.sa-choice {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--st-soft);
+  border: 2px solid transparent;
+  border-radius: 7px;
+}
+.sa-choice[aria-pressed=true] { border-color: var(--green); }
+.sa-choice[aria-pressed=true]::after, .sa-choice span {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  font-weight: 700;
+  font-size: 12px;
+  color: white;
+  background: var(--green);
+  border-top-left-radius: 6px;
+  padding: 2px 5px;
+}
+.sa-choice[aria-pressed=true]::after { content: "✓"; }
+.sa-empty-page { grid-column: 1/-1; }
+.sa-pager { justify-content: space-between; }
+@container albums (max-width: 605px) {
+  .sa-drop { padding: 15px; }
+  .sa-hint { flex-basis: calc(100% - 70px); }
+  .sa-drop .st-btn { flex: 1; white-space: nowrap; padding-inline: 7px; }
+  .sa-photos { gap: 12px; }
+  .sa-fields { gap: 12px; }
+}
+@container albums (max-width: 410px) {
+  .sa-fields { grid-template-columns: 1fr; margin-top: 16px; }
+  .sa-drop > .cat-icon { display: none; }
+  .sa-hint { flex-basis: 100%; }
+  .sa-hint small { font-size: 12px; }
+  .sa-foot { gap: 5px; }
+  .sa-note { order: -1; flex-basis: 100%; }
+  .sa-delete + .sa-note { text-align: left; }
+  .studio .sa-photo input:not([type=checkbox]) { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sa-sleeve, .sa-cover img { transition: transform .22s ease; }
+  .sa-card:hover .sa-sleeve { transform: translateY(-3px); }
+  .sa-card:hover img { transform: scale(1.04); }
+}

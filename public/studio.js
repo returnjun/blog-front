@@ -15,7 +15,7 @@ const signout = document.querySelector('#signout');
 const sections = {
   desk: ['工作台', 'home'], ai: ['对话', 'chat'], drafts: [articleShelfTitles.drafts, 'pen'], articles: [articleShelfTitles.finished, 'book'], projects: ['作品展柜', 'case'],
   tools: ['工具口袋', 'grid'], albums: ['相册管理', 'image'], music: ['背景音乐', 'music'],
-  about: ['关于我', 'user'], categories: ['文章分类', 'stamp'],
+  about: ['关于我', 'user'],
   comments: ['评论审核', 'mail'], media: ['媒体库', 'mail'], settings: ['站点设置', 'settings']
 };
 let profile = null;
@@ -75,7 +75,7 @@ nav.addEventListener('keydown', event => {
   }
 });
 for (const [key, [label, icon]] of Object.entries(sections)) {
-  if (key === 'drafts' || key === 'categories') nav.append(el('p', 'st-nav-label', key === 'drafts' ? '内容管理' : '邮局管理'));
+  if (key === 'drafts' || key === 'comments') nav.append(el('p', 'st-nav-label', key === 'drafts' ? '内容管理' : '邮局管理'));
   const a = link('', sectionPath(key));
   a.title = label;
   a.setAttribute('aria-label', label);

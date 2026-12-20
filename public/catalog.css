@@ -144,21 +144,19 @@
 .cat-choice[aria-current], .cat-choice:hover { background: var(--cat-wash); border-color: var(--cat-line); }
 .cat-choice[aria-current] { color: var(--cat-green); }
 .cat-query { gap: 10px; align-items: stretch; }
-.cat-query-text, .cat-query select, .cat-tag-query {
+.cat-query-text, .cat-tag-query {
   border: 1px solid var(--cat-line);
   border-radius: 10px;
   background: var(--field);
   min-height: 44px;
   min-width: 0;
 }
-.cat-query input, .cat-query select { font-size: 1rem; }
+.cat-query input { font-size: 1rem; }
 .cat-query-text { display: flex; align-items: center; gap: 8px; padding-inline: 12px; flex: 1 1 230px; }
 .cat-query-text:focus-within { outline: 3px solid var(--cat-green); outline-offset: 1px; }
 .cat-query-text input { border: 0; border-radius: 0; background: transparent; outline: none !important; flex: 1; width: 100%; min-width: 0; padding: 6px 0; }
 .cat-query-text .cat-icon { color: var(--cat-quiet); }
-.cat-query select, .cat-tag-query { padding: 8px 11px; }
-.cat-query select { max-width: 100%; }
-.cat-tag-query { flex: 0 1 155px; width: 155px; }
+.cat-tag-query { padding: 8px 11px; flex: 0 1 155px; width: 155px; }
 .cat-submit, .cat-button {
   display: inline-flex;
   align-items: center;
@@ -176,7 +174,6 @@
 }
 .cat-submit:hover, .cat-button:hover { background: var(--button-hover); }
 .cat-reset { align-self: center; padding: 5px; border: 0; color: var(--cat-accent) !important; background: transparent; text-decoration: underline; text-underline-offset: 3px; }
-.cat-warning { font-size: .85rem; color: var(--cat-quiet); margin-top: 8px !important; }
 .cat-count { margin: 22px 5px 10px !important; font-size: .82rem; color: var(--cat-quiet); font-weight: 650; }
 .cat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .cat-card { display: flex; align-items: center; gap: 15px; padding: clamp(16px, 2.4vw, 28px); position: relative; min-width: 0; min-height: 100px; transition: transform .18s ease, border-color .18s; }
@@ -276,7 +273,6 @@ html:has(.image-viewer[open]) { overflow: hidden; }
 }
 @media (max-width: 500px) {
   .cat-query-text { flex-basis: 100%; }
-  .cat-query select { flex: 1 1 90px; }
   .cat-tag-query { width: 80px; flex-basis: 82px; }
   .cat-choice { padding: 6px 10px; }
   .cat-choices { gap: 4px; }

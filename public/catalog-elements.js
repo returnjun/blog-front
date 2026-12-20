@@ -1,7 +1,7 @@
 import { siteDateFormatter } from './dates.js';
 
 export const sections = {
-  articles: { name: '文章', title: '文章手记', fields: ['type', 'keyword', 'categoryId', 'tag'], mark: 'book' },
+  articles: { name: '文章', title: '文章手记', fields: ['type', 'keyword', 'tag', 'publishedDate'], mark: 'book' },
   projects: { name: '作品', title: '作品展柜', fields: ['developmentStage', 'tech'], mark: 'case' },
   tools: { name: '工具', title: '工具口袋', fields: [], mark: 'grid' }
 };

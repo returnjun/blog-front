@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderArticleMarkdown } from '../public/article-markdown.js';
 
@@ -8,7 +10,8 @@ import { renderArticleMarkdown } from '../public/article-markdown.js';
 const base = process.env.BLOG_PREVIEW_URL || 'http://127.0.0.1:5173';
 const backend = process.env.BACKEND_ORIGIN || 'http://127.0.0.1:8091';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
-const output = name => fileURLToPath(new URL(name, import.meta.url));
+if (process.env.QA_OUT) await mkdir(process.env.QA_OUT, { recursive: true });
+const output = name => process.env.QA_OUT ? join(process.env.QA_OUT, name) : fileURLToPath(new URL(name, import.meta.url));
 const api = async (path, origin = base) => {
   const response = await fetch(new URL('/api/v1' + path, origin));
   assert.equal(response.status, 200, path);
@@ -48,7 +51,11 @@ try {
   const bar = dock.getByRole('progressbar');
   const outline = tools.locator('.reading-outline');
   const toggle = tools.locator('.reading-outline-toggle');
-  const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const settle = () => page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.all([...document.querySelectorAll('.site-header,.reading-tools')]
+      .flatMap(el => el.getAnimations().map(a => a.finished.catch(() => {}))));
+  });
   async function open(item) {
     const statsResponse = page.waitForResponse(response =>
       /\/api\/v1\/analytics\/(visit|heartbeat|articles\/)/.test(response.url()) && response.ok());
@@ -125,16 +132,17 @@ try {
     await settle();
     const m = await dock.evaluate(el => {
       const r = el.getBoundingClientRect();
-      const header = document.querySelector('.site-header--pinned');
+      const header = document.querySelector('.site-header');
       const box = header.getBoundingClientRect();
       return { position: getComputedStyle(el).position, y: r.top, bottom: r.bottom, height: r.height,
         viewport: visualViewport.offsetTop + visualViewport.height, width: innerWidth, state: el.dataset.journey,
+        hidden: document.documentElement.hasAttribute('data-nav-hidden'),
         headerPosition: getComputedStyle(header).position, headerY: box.top, headerBottom: box.bottom };
     });
     assert.equal(m.position, 'fixed', label);
     assert.ok(Math.abs(m.bottom - m.viewport) < 2 && m.y >= 0 && m.height > 0, label + ' ' + JSON.stringify(m));
     assert.equal(m.headerPosition, 'sticky', label);
-    assert.ok(Math.abs(m.headerY) < 1 && m.headerBottom < m.y, label + ' ' + JSON.stringify(m));
+    assert.ok(Math.abs(m.hidden ? m.headerBottom : m.headerY) < 1 && m.headerBottom < m.y, label + ' ' + JSON.stringify(m));
     return m;
   }
   async function openStudioFromDock() {
@@ -191,6 +199,7 @@ try {
   for (const [width, height] of [[1920, 1080], [1440, 900], [1021, 900], [1020, 900], [851, 900], [390, 844], [320, 690]]) {
     const size = await measure(width, height);
     const start = await dockPosition('article top');
+    assert.equal(start.hidden, false);
     assert.equal(start.state, 'start');
     assert.equal(await dock.count(), 1);
     assert.equal(await page.locator('.reading-receipt').count(), 0);
@@ -198,6 +207,7 @@ try {
       await page.screenshot({ path: output(width === 1440 ? 'reading-article-desktop.jpg' : 'reading-article-mobile.jpg'), type: 'jpeg', quality: 92 });
     }
     const middle = await readMiddle();
+    assert.equal(middle.hidden, true);
     const percent = await bar.getAttribute('aria-valuenow');
     assert.ok(+percent > 0 && +percent < 100);
     if (width === 1440 || width === 390) await page.screenshot({
@@ -290,7 +300,7 @@ try {
     await direct.locator('#comments .rd-meta').first().waitFor();
     await direct.waitForFunction(() => {
       const rect = document.querySelector('#comments')?.getBoundingClientRect();
-      const header = document.querySelector('.site-header--pinned').getBoundingClientRect();
+      const header = document.querySelector('.site-header').getBoundingClientRect();
       const dock = document.querySelector('.reading-dock')?.getBoundingClientRect();
       return rect && dock && rect.top >= header.bottom - 1 && rect.top + 50 < dock.top;
     }, null, { timeout: 5000 });
@@ -312,11 +322,14 @@ try {
   await footer.locator('#site-online').waitFor();
   assert.equal(await footer.evaluate(el => getComputedStyle(el).position), 'static');
   assert.equal(await footer.locator('.reading-dock-strip').count(), 0);
-  const stickyOnList = await page.locator('.site-header--pinned').evaluate(el => {
-    scrollTo(0, document.documentElement.scrollHeight);
-    return el.getBoundingClientRect().top;
-  });
-  assert.ok(Math.abs(stickyOnList) < 1);
+  await page.locator('.cat-title-link[href^="/articles/"]').first().waitFor();
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await settle();
+  const listHeader = page.locator('.site-header');
+  assert.ok(Math.abs(await listHeader.evaluate(el => el.getBoundingClientRect().bottom)) < 1);
+  await page.evaluate(() => scrollBy(0, -40));
+  await settle();
+  assert.ok(Math.abs(await listHeader.evaluate(el => el.getBoundingClientRect().top)) < 1);
   await page.goBack();
   await tools.waitFor();
   assert.equal(await page.locator('.reading-tools').count(), 1);

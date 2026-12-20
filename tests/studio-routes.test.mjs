@@ -5,8 +5,15 @@ import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { pageUrl } from '../public/catalog-elements.js';
 
 const server = fileURLToPath(new URL('../server.mjs', import.meta.url));
+
+test('文章目录忽略旧分类参数，保留类型、关键词、标签和投递日', () => {
+  const params = new URLSearchParams('categoryId=1&type=TECH&keyword=SQL&tag=MySQL&publishedDate=2026-12-12');
+  assert.equal(pageUrl('articles', params, { page: 2 }), '/articles?type=TECH&keyword=SQL&tag=MySQL&publishedDate=2026-12-12&page=2');
+  assert.equal(pageUrl('articles', new URLSearchParams('categoryId=3')), '/articles');
+});
 
 test('访客页和写作台在前端独立提供，旧页面路径不会转发', { timeout: 12000 }, async t => {
   const service = spawn(process.execPath, [server], {
@@ -30,7 +37,7 @@ test('访客页和写作台在前端独立提供，旧页面路径不会转发',
   for (const route of ['/admin', '/admin/', '/admin/index.html', '/admin/articles/new',
     '/admin/drafts', '/admin/drafts/?page=2', '/admin/articles?inTrash=true', '/admin/comments?status=PENDING',
     '/admin/ai', '/admin/ai?conversation=18', '/admin/music',
-    '/admin/articles/18', '/admin/tools/2', '/admin/projects?page=2', '/admin/categories', '/admin/media', '/admin/settings']) {
+    '/admin/articles/18', '/admin/tools/2', '/admin/projects?page=2', '/admin/media', '/admin/settings']) {
     const response = await fetch(new URL(route, address));
     assert.equal(response.status, 200, route);
     assert.equal(await response.text(), studio, route);
@@ -38,7 +45,10 @@ test('访客页和写作台在前端独立提供，旧页面路径不会转发',
   assert.equal(await (await fetch(address)).text(), home);
   assert.equal(await (await fetch(new URL('/decisions?date=2026-12-13', address))).text(), home);
   assert.equal(await (await fetch(new URL('/reader?next=/articles/example', address))).text(), home);
-  for (const route of ['/admin/admin.js', '/admin/admin.css', '/admin/unknown', '/admin/drafts/18', '/missing-asset.css']) {
+  for (const route of ['/tools', '/tools/focus/', '/tools/future-letter', '/catalog/tools/focus', '/articles?publishedDate=2026-12-20']) {
+    assert.equal(await (await fetch(new URL(route, address))).text(), home, route);
+  }
+  for (const route of ['/tools/unknown', '/tools/focus/other', '/admin/admin.js', '/admin/admin.css', '/admin/unknown', '/admin/categories', '/admin/categories/', '/admin/drafts/18', '/missing-asset.css']) {
     const response = await fetch(new URL(route, address));
     assert.equal(response.status, 404, route);
     assert.equal((await response.json()).detail, '找不到这个页面或文件。');

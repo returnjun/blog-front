@@ -44,7 +44,7 @@ export function historicalReviews({ api, signal, icon, notify, received }) {
   error.setAttribute('role', 'alert');
   const foot = el('footer');
   modal.append(head, main, error, foot);
-  let generation = 0, applying = false, categories;
+  let generation = 0, applying = false;
   const request = (path, options) => api(path, { signal, ...options });
   const post = (path, body) => request(path, { method: 'POST', body });
   const active = token => token === generation && !signal.aborted && modal.open;
@@ -70,15 +70,11 @@ export function historicalReviews({ api, signal, icon, notify, received }) {
   modal.addEventListener('cancel', e => { if (applying) e.preventDefault(); });
   modal.addEventListener('close', () => { generation++; main.replaceChildren(); foot.replaceChildren(); });
   signal.addEventListener('abort', () => modal.close(), { once: true });
-  async function loadCategories() {
-    if (!categories) categories = await request('/admin/categories');
-    return categories;
-  }
   async function inspect(ticket) {
     const token = screen('核对改稿');
     main.append(hint('正在核对当前版本…'));
     try {
-      const [proposal] = await Promise.all([request(base + 'reviews/' + ticket.id), loadCategories()]);
+      const proposal = await request(base + 'reviews/' + ticket.id);
       if (active(token)) review(proposal);
     } catch (e) {
       if (!active(token)) return;
@@ -94,11 +90,10 @@ export function historicalReviews({ api, signal, icon, notify, received }) {
     const summary = el('section', null, 'ae-target');
     summary.append(el('strong', after.title || '未命名草稿'), hint(label));
     main.append(summary);
-    const fields = { title:'标题', summary:'摘要', articleType:'类型', categoryId:'分类', tags:'标签',
+    const fields = { title:'标题', summary:'摘要', articleType:'类型', tags:'标签',
       visibility:'可见性', contentDate:'记录日期', publishedAt:'发布日期（北京时间）', coverMediaId:'封面编号', featuredRank:'精选排名' };
     const format = (key,v) => {
       if (v == null) return '未设置';
-      if (key === 'categoryId') return categories.find(c => c.id === v)?.name || '分类 ' + v;
       if (key === 'publishedAt') return shanghaiDate(v);
       if (key === 'visibility') return visibility[v];
       if (key === 'articleType') return articleTypes[v];

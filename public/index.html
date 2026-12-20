@@ -19,6 +19,11 @@
   <link rel="stylesheet" href="/music-player.css">
   <link rel="stylesheet" href="/decisions.css">
   <link rel="stylesheet" href="/postcards.css">
+  <link rel="stylesheet" href="/stamp-album.css">
+  <link rel="stylesheet" href="/time-train.css">
+  <link rel="stylesheet" href="/focus-clock.css">
+  <link rel="stylesheet" href="/pocket.css">
+  <link rel="stylesheet" href="/future-letter.css">
   <script defer src="/ambient-sky.js"></script>
   <script type="module" src="/app.js"></script>
   <script type="module" src="/music-player.js"></script>
@@ -26,7 +31,7 @@
 <body>
   <postal-sky class="ambient-sky" aria-hidden="true" inert></postal-sky>
   <a class="skip" href="#main">跳到正文</a>
-  <header class="site-header site-header--pinned">
+  <header class="site-header site-header--adaptive">
     <div class="wrap topbar">
       <a class="brand" href="/" aria-label="春日部邮局首页">
         <img src="/assets/mailbox.svg" width="41" height="48" alt="">
@@ -50,6 +55,7 @@
       </div>
     </div>
   </header>
+  <div id="focus-indicator" hidden></div>
   <main id="main" tabindex="-1"></main>
   <aside class="radio" aria-label="春日部电台" hidden>
     <audio preload="none"></audio>
@@ -103,6 +109,77 @@
       <div class="dialog-form"><input type="search" name="keyword" id="search-keyword" maxlength="200" placeholder="想找哪一封信？" autofocus><button class="primary" type="submit">查找<svg class="icon"><use href="/icons.svg#arrow"/></svg></button></div>
     </form>
   </dialog>
+  <template id="pocket-template">
+    <nav class="pocket-tools" aria-label="邮局小工具">
+      <a href="/tools/focus" class="pocket-focus">
+        <img src="/assets/pocket-tomato.svg" width="108" height="88" alt="">
+        <span><strong>番茄专注钟</strong><small>留一段专心的时间</small></span>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"/></svg>
+      </a>
+      <a href="/tools/future-letter" class="pocket-future">
+        <img src="/assets/pocket-letter.svg" width="108" height="88" alt="">
+        <span><strong>未来的一封信</strong><small>定时寄给未来的自己</small></span>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"/></svg>
+      </a>
+    </nav>
+  </template>
+  <template id="future-letter-template">
+    <div class="wrap future-page">
+      <div class="future-layout">
+        <section class="paper-panel future-paper">
+          <header>
+            <div>
+              <div class="future-label" lang="en">KASUKABE <i></i> AIR MAIL</div>
+              <h1>未来的一封信</h1>
+            </div>
+            <img src="/assets/pocket-letter.svg" width="120" height="98" alt="">
+          </header>
+          <div class="future-welcome">
+            <p role="status">正在打开你的信箱…</p>
+          </div>
+          <form class="future-form" hidden autocomplete="off">
+            <p class="future-to">寄给 <strong></strong></p>
+            <label>信件标题
+              <input name="subject" required maxlength="80" placeholder="给一年后的自己">
+            </label>
+            <label class="future-writing"><span>信的内容 <small>0 / 5000</small></span>
+              <textarea name="body" rows="7" required maxlength="5000" placeholder="亲爱的我，&#10;今天有一件想告诉你的事……"></textarea>
+            </label>
+            <div class="future-schedule">
+              <label>投递时间 <small class="future-zone"></small>
+                <input name="deliverAt" type="datetime-local" required>
+              </label>
+              <div class="future-presets">
+                <button type="button" data-when="week">一周后</button>
+                <button type="button" data-when="month">一个月后</button>
+                <button type="button" data-when="year">一年后</button>
+              </div>
+            </div>
+            <div class="future-foot">
+              <small>草稿只在当前标签页暂存，刷新或退出后会清空。</small>
+              <button type="submit" class="primary"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plane"/></svg>封好这封信</button>
+            </div>
+            <p class="future-message" role="status"></p>
+          </form>
+        </section>
+        <aside class="future-side">
+          <section class="paper-panel future-box" aria-label="我的信箱" hidden>
+            <div class="panel-head">
+              <h2>我的信箱</h2>
+              <button type="button" class="future-refresh">刷新</button>
+            </div>
+            <div class="future-list"></div>
+          </section>
+          <section class="paper-panel future-notes">
+            <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#stamp"/></svg>寄信须知</h2>
+            <p>只寄到你已验证的读者邮箱。封信后由邮局保管，关掉网页也会按时寄出。</p>
+            <p>信件投递前可以撤回。到期后，你也可以在这里拆信。</p>
+          </section>
+        </aside>
+      </div>
+      <dialog class="future-dialog" aria-labelledby="future-dialog-title"></dialog>
+    </div>
+  </template>
   <template id="home-template">
     <div class="wrap home">
       <section class="hero-frame" aria-labelledby="hero-heading">
@@ -158,6 +235,12 @@
           <div class="letter-list" aria-live="polite" aria-busy="true">正在收取来信…</div>
         </section>
         <section class="home-albums paper-panel" aria-label="光影相册"></section>
+        <section class="home-pocket paper-panel" aria-label="工具口袋">
+          <header class="panel-head">
+            <div class="panel-title"><span class="section-icon"><svg class="icon"><use href="/icons.svg#grid"/></svg></span><h2>工具口袋</h2></div>
+            <a href="/tools" class="text-link">全部工具<svg class="icon"><use href="/icons.svg#arrow"/></svg></a>
+          </header>
+        </section>
         </div>
         <aside class="home-side" aria-label="到访信息与创作足迹">
           <section class="weather-card paper-panel" aria-label="当地天气"></section>
@@ -170,6 +253,7 @@
             <button type="button" class="stamp-button"><svg class="icon"><use href="/icons.svg#stamp"/></svg><span>盖个到访戳</span></button>
             <span class="stamp-feedback" role="status"></span>
           </section>
+          <section class="time-train paper-panel" aria-label="春日部时间列车"></section>
           <section class="public-activity paper-panel" aria-label="创作足迹"></section>
         </aside>
       </div>

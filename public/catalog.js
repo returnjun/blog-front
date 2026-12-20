@@ -25,7 +25,7 @@ function banner(section, settings) {
   return header;
 }
 
-function filters(section, params, categories, categoryError, navigate) {
+function filters(section, params, navigate) {
   const box = node('section', 'cat-filters');
   box.setAttribute('aria-label', '筛选' + sections[section].name);
   const article = section === 'articles';
@@ -59,17 +59,14 @@ function filters(section, params, categories, categoryError, navigate) {
   search.append(icon('search'), input);
   form.append(search);
   if (article) {
-    const select = node('select');
-    select.name = 'categoryId';
-    select.setAttribute('aria-label', '文章分类');
-    select.append(new Option('所有分类', ''));
-    for (const c of categories) select.append(new Option(c.name, String(c.id)));
-    const current = params.get('categoryId');
-    if (current && !Array.from(select.options).some(option => option.value === current)) {
-      select.append(new Option('分类 ' + current, current));
+    if (params.has('publishedDate')) {
+      const date = node('input');
+      date.type = 'hidden';
+      date.name = 'publishedDate';
+      date.value = params.get(date.name);
+      form.append(date);
+      choicesNav.append(link('投递日 ' + date.value + ' ×', pageUrl(section, params, { publishedDate: '' }), 'cat-choice pocket-date'));
     }
-    select.value = current || '';
-    form.append(select);
     const tag = node('input', 'cat-tag-query');
     tag.type = 'search';
     tag.name = 'tag';
@@ -91,11 +88,6 @@ function filters(section, params, categories, categoryError, navigate) {
     form.append(link('清除筛选', '/' + section, 'cat-reset'));
   }
   box.append(choicesNav, form);
-  if (categoryError) {
-    const note = node('p', 'cat-warning', '分类列表暂时无法读取。');
-    note.append(retryButton(navigate));
-    box.append(note);
-  }
   return box;
 }
 
@@ -161,22 +153,22 @@ async function list(view, section, url, settings, signal, navigate) {
   const size = settings?.page_size || 20;
   args.set('page', page);
   args.set('size', size);
-  const [result, categories] = await Promise.allSettled([
-    api('/' + section + '?' + args, { signal }),
-    section === 'articles' ? api('/categories', { signal }) : Promise.resolve([])
-  ]);
-  if (signal?.aborted) return;
-  view.replaceChildren(banner(section, settings));
-  if (section !== 'tools') view.append(filters(section, params, categories.value || [], categories.status === 'rejected', navigate));
-  if (result.status === 'rejected') {
-    view.append(errorPanel(result.reason, section, navigate));
+  const loading = view.querySelector('.cat-loading');
+  if (section !== 'tools') loading.before(filters(section, params, navigate));
+  let result;
+  try {
+    result = await api('/' + section + '?' + args, { signal });
+  } catch (error) {
+    if (!signal?.aborted) loading.replaceWith(errorPanel(error, section, navigate));
     return;
   }
-  const { items, total } = result.value;
+  if (signal?.aborted) return;
+  loading.remove();
+  const { items, total } = result;
   const name = sections[section].name;
   const last = Math.max(1, Math.ceil(total / size));
   if (items.length) {
-    const count = node('p', 'cat-count', '共 ' + total + ' ' + (section === 'articles' ? '篇' : '项') + name);
+    const count = node('p', 'cat-count', section === 'tools' ? '更多工具 · ' + total + ' 项' : '共 ' + total + ' ' + (section === 'articles' ? '篇' : '项') + name);
     const grid = node('div', 'cat-grid');
     const dateFormat = formatFor(settings);
     for (const item of items) grid.append(itemCard(item, section, dateFormat));
@@ -185,7 +177,7 @@ async function list(view, section, url, settings, signal, navigate) {
     view.append(statusPanel('这一页没有内容', '', link('返回第一页', pageUrl(section, params), 'cat-button')));
   } else if (sections[section].fields.some(field => params.get(field))) {
     view.append(statusPanel('没有找到匹配的' + name, '可以调整上方筛选条件，或查看全部' + name + '。', link('查看全部' + name, '/' + section, 'cat-button')));
-  } else {
+  } else if (section !== 'tools') {
     view.append(statusPanel('暂无公开' + name, null, link('回到首页', '/', 'cat-button'), sections[section].mark));
   }
   if (last > 1 && page <= last) view.append(pager(section, params, page, last));
@@ -250,6 +242,7 @@ export async function renderCatalog(root, { url, settings, signal, navigate }) {
   const loading = node('p', 'cat-loading', '正在读取' + label + '…');
   loading.setAttribute('role', 'status');
   if (!slug) view.append(banner(section, settings));
+  if (!slug && section === 'tools') view.append(document.querySelector('#pocket-template').content.cloneNode(true));
   view.append(loading);
   try {
     if (slug) await detail(view, section, decodeURIComponent(slug), about, settings, signal, navigate);

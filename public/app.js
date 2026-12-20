@@ -1,23 +1,20 @@
 import { api } from './api.js';
 import { siteDateFormatter } from './dates.js';
 import { trackPublicPage } from './analytics.js';
+import { mountFocusIndicator, renderFocusClock } from './focus-clock.js';
+import { mountTimeTrain } from './time-train.js';
+import { mountStampAlbum } from './stamp-album.js';
+import { mountSiteHeader } from './site-header.js';
 
 const main = document.querySelector('#main');
-const header = document.querySelector('.site-header--pinned');
+const header = mountSiteHeader(document.querySelector('.site-header--adaptive'));
 const dialog = document.querySelector('#search-dialog');
 const searchInput = document.querySelector('#search-keyword');
-const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools|catalog\/tools\/[^/]+|albums(?:\/[1-9]\d*)?|about|reader|decisions)?\/?$/;
+const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools(?:\/(?:focus|future-letter))?|catalog\/tools\/[^/]+|albums(?:\/[1-9]\d*)?|about|reader|decisions)?\/?$/;
 const typeNames = { TECH: '技术', LIFE: '生活', DIARY: '日记', PAGE: '独立页面' };
 let currentPage;
 let settingsRequest;
 let displayedRoute;
-
-function measureHeader() {
-  const height = header.getBoundingClientRect().height;
-  document.documentElement.style.setProperty('--site-header-height', height + 'px');
-}
-measureHeader();
-new ResizeObserver(measureHeader).observe(header);
 
 function settings() {
   settingsRequest ??= api('/settings').catch(() => {
@@ -113,54 +110,13 @@ function showInbox(config, pageSignal) {
   return load(tabs.some(tab => tab.dataset.type === savedType) ? savedType : '');
 }
 
-function showPostmark(config, signal) {
-  const card = main.querySelector('.daily');
-  const time = card.querySelector('time');
-  const week = card.querySelector('.daily-week');
-  const button = card.querySelector('.stamp-button');
-  const feedback = card.querySelector('.stamp-feedback');
-  const key = 'kasukabe:last-visit-stamp';
-  const zone = config?.site_timezone;
-  const calendar = siteDateFormatter('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }, zone);
-  const weekday = siteDateFormatter('zh-CN', { weekday: 'long' }, zone);
-  let saved = '';
-  function refresh() {
-    const now = new Date();
-    const parts = Object.fromEntries(calendar.formatToParts(now).map(part => [part.type, part.value]));
-    const day = [parts.year, parts.month, parts.day].join('-');
-    time.dateTime = day;
-    time.textContent = day.replaceAll('-', '.');
-    week.textContent = weekday.format(now);
-    let persisted = '';
-    try { persisted = localStorage.getItem(key); } catch { /* The stamp still works for this visit. */ }
-    const stamped = saved === day || persisted === day;
-    card.classList.toggle('stamped', stamped);
-    button.disabled = stamped;
-    button.querySelector('span').textContent = stamped ? '今日已盖戳' : '盖个到访戳';
-    if (!stamped) feedback.textContent = '';
-    return day;
-  }
-  button.addEventListener('click', () => {
-    saved = refresh();
-    try { localStorage.setItem(key, saved); } catch { /* Keep in memory when storage is unavailable. */ }
-    refresh();
-    card.classList.remove('stamping');
-    requestAnimationFrame(() => card.classList.add('stamping'));
-    feedback.textContent = '春日部到访戳，收好啦！';
-  });
-  window.addEventListener('focus', refresh, { signal });
-  window.addEventListener('storage', refresh, { signal });
-  const timer = setInterval(refresh, 60000);
-  signal.addEventListener('abort', () => clearInterval(timer), { once: true });
-  refresh();
-}
-
 async function renderPage() {
   currentPage?.abort();
   currentPage = new AbortController();
   const { signal } = currentPage;
   const url = new URL(location.href);
   displayedRoute = url.pathname + url.search;
+  window.dispatchEvent(new Event('kasukabe:route'));
   const section = url.pathname === '/index.html' ? '' : url.pathname.split('/')[1] || '';
   const navPath = url.pathname.replace(/\/$/, '') === '/articles/about' ? '/about' : '/' + (section === 'catalog' ? 'tools' : section);
   for (const link of document.querySelectorAll('.site-nav a, .visitor-actions .reader-account')) {
@@ -169,6 +125,7 @@ async function renderPage() {
   }
   if (!section) {
     main.replaceChildren(document.querySelector('#home-template').content.cloneNode(true));
+    main.querySelector('.home-pocket').append(document.querySelector('#pocket-template').content.cloneNode(true));
     const { mountPublicActivity, mountAlbumPreview } = await import('./postcards.js');
     if (signal.aborted) return;
     mountPublicActivity(main.querySelector('.public-activity'), signal);
@@ -186,8 +143,15 @@ async function renderPage() {
   if (!section) {
     document.title = '首页 · ' + (config?.site_name || '春日部邮局');
     trackPublicPage(signal);
-    showPostmark(config, signal);
+    mountStampAlbum(main.querySelector('.daily'), config, signal);
+    mountTimeTrain(main.querySelector('.time-train'), config, signal);
     await showInbox(config, signal);
+  } else if (/^\/tools\/focus\/?$/.test(url.pathname)) {
+    renderFocusClock(main, signal);
+    trackPublicPage(signal);
+  } else if (/^\/tools\/future-letter\/?$/.test(url.pathname)) {
+    const { renderFutureLetter } = await import('./future-letter.js');
+    if (!signal.aborted) await renderFutureLetter(main, signal);
   } else if (section === 'albums') {
     const { renderAlbums } = await import('./albums.js');
     if (!signal.aborted) await renderAlbums(main, { url, signal, settings: config });
@@ -207,17 +171,21 @@ async function navigate(href, push = true) {
   if (dialog.open) dialog.close();
   const destination = new URL(href, location.href).href;
   if (push && destination !== location.href) {
-    history.replaceState({ ...history.state, scrollY: window.scrollY }, '');
+    history.replaceState({ ...history.state, scrollY: window.scrollY, navHidden: header.hidden }, '');
     history.pushState(null, '', destination);
   }
-  const restoreY = push ? 0 : history.state?.scrollY || 0;
+  const saved = push ? null : history.state;
   const page = renderPage();
   const signal = currentPage.signal;
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
-  if (restoreY) {
+  header.restore();
+  if (saved?.scrollY) {
     await page;
-    if (!signal.aborted) window.scrollTo(0, restoreY);
+    if (!signal.aborted) {
+      window.scrollTo(0, saved.scrollY);
+      header.restore(saved.navHidden);
+    }
   }
 }
 
@@ -248,7 +216,7 @@ dialog.addEventListener('click', event => {
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
 });
 document.addEventListener('keydown', event => {
-  if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !dialog.open && !event.target.closest('input,textarea,select,[contenteditable]')) {
+  if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]') && !event.target.closest('input,textarea,select,[contenteditable]')) {
     event.preventDefault();
     openSearch();
   }
@@ -259,4 +227,5 @@ document.querySelector('#site-search').addEventListener('submit', event => {
   if (searchInput.value.trim()) url.searchParams.set('keyword', searchInput.value.trim());
   navigate(url.href);
 });
+mountFocusIndicator(document.querySelector('#focus-indicator'));
 renderPage();

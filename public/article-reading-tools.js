@@ -151,7 +151,7 @@ export function mountReadingTools(view, layout, article, signal) {
   const outline = readingOutline(layout, sections, compact, signal);
   const { dock, update } = readingDock(signal);
   const root = document.documentElement;
-  const header = document.querySelector('.site-header--pinned');
+  const header = document.querySelector('.site-header--adaptive');
   const viewport = window.visualViewport;
   // Markdown arrives after the browser's initial fragment lookup. Images above
   // the destination may still change its document position after that first jump.
@@ -166,7 +166,8 @@ export function mountReadingTools(view, layout, article, signal) {
   }
   let nearTop = 0;
   let nearEnd = 0;
-  let inset = 0;
+  let headerHeight = 0;
+  let sectionInset = 0;
   let offsets = [];
   let frame = 0;
   let dirty = true;
@@ -177,8 +178,8 @@ export function mountReadingTools(view, layout, article, signal) {
     let y = window.scrollY;
     if (dirty) {
       // Read layout in one pass after reflow. Scrolling only compares cached numbers.
-      inset = header.getBoundingClientRect().height
-        + (compact.matches && outline ? outline.rail.getBoundingClientRect().height + 16 : 28);
+      headerHeight = header.getBoundingClientRect().height;
+      sectionInset = compact.matches && outline ? outline.rail.getBoundingClientRect().height + 16 : 28;
       const editing = document.activeElement?.matches('textarea, input:not([type="button"]), [contenteditable="true"]');
       const keyboardInset = editing && viewport && Math.abs(viewport.scale - 1) < .01
         ? Math.max(0, Math.round(window.innerHeight - viewport.offsetTop - viewport.height)) : 0;
@@ -187,7 +188,8 @@ export function mountReadingTools(view, layout, article, signal) {
       const box = body.getBoundingClientRect();
       const dockBox = dock.getBoundingClientRect();
       root.style.setProperty('--reading-dock-space', dockBox.height + 'px');
-      nearTop = box.top + y - inset;
+      // Showing navigation without scrolling must not change reading progress.
+      nearTop = box.top + y - headerHeight - sectionInset;
       nearEnd = box.bottom + y - dockBox.top;
       const oldTop = offsets[landing];
       offsets = sections.map(({ heading }) => heading.getBoundingClientRect().top + y);
@@ -204,7 +206,8 @@ export function mountReadingTools(view, layout, article, signal) {
       previous = value;
       update(value);
     }
-    const current = sectionAt(offsets, y + inset + 12);
+    const visibleHeader = root.hasAttribute('data-nav-hidden') ? 0 : headerHeight;
+    const current = sectionAt(offsets, y + visibleHeader + sectionInset + 12);
     if (current !== active) {
       sections[active]?.anchor.removeAttribute('aria-current');
       sections[current]?.anchor.setAttribute('aria-current', 'location');
@@ -219,6 +222,7 @@ export function mountReadingTools(view, layout, article, signal) {
     dirty = true;
     schedule();
   }
+  header.addEventListener('kasukabe:header', schedule, { signal });
   window.addEventListener('scroll', schedule, { passive: true, signal });
   window.addEventListener('resize', remeasure, { passive: true, signal });
   viewport?.addEventListener('resize', remeasure, { passive: true, signal });

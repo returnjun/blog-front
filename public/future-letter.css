@@ -1,0 +1,97 @@
+.future-page { max-width: 1090px; margin-block: clamp(18px, 3vw, 42px) 70px; }
+.future-page .cat-crumb { --cat-quiet: var(--green); margin-bottom: 15px; }
+.future-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(295px, 32%); gap: 22px; align-items: start; }
+.future-page :where(h1, h2, h3, p), .future-dialog :where(h2, p) { margin: 0; }
+.future-page :where(p, h3, strong, small), .future-dialog { overflow-wrap: anywhere; }
+.future-page button { min-height: 38px; }
+.future-page button:disabled { opacity: .62; cursor: wait; }
+.future-paper {
+  padding: clamp(22px, 3.5vw, 46px); min-width: 0;
+  background: repeating-linear-gradient(-55deg, #c66b59 0 11px, transparent 11px 22px, #739987 22px 33px, transparent 33px 44px)
+    top left / 100% 6px no-repeat, var(--paper);
+}
+.future-paper header { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding-bottom: 16px; }
+.future-paper header img { width: 22%; max-width: 120px; height: auto; }
+.future-label { font: bold 11px 'Courier New', monospace; letter-spacing: 1.5px; color: var(--quiet); }
+.future-label i { display: inline-block; width: 26px; border-top: 1px dashed; vertical-align: middle; }
+.future-paper h1 { font-size: clamp(26px, 4vw, 44px); line-height: 1.25; letter-spacing: -.03em; margin-top: 9px; }
+.future-page h2 { font-size: 19px; }
+.future-page [hidden] { display: none; }
+.future-welcome { padding: 22px 0 10px; border-top: 1px dashed var(--line); line-height: 2.2; }
+.future-welcome h2 { margin-bottom: 12px; }
+.future-welcome p { background: linear-gradient(var(--line), var(--line)) bottom / 100% 1px no-repeat; }
+.future-welcome .primary { margin-top: 32px; line-height: 1.5; }
+.future-form { display: grid; gap: 20px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.future-to { border-block: 1px dashed var(--line); color: var(--quiet); font-size: 14px; line-height: 1.6; padding: 12px 0; }
+.future-to strong { margin-left: 6px; color: var(--green); }
+.future-form label { display: block; font-weight: 700; font-size: 15px; }
+.future-form :is(input, textarea) {
+  display: block; width: 100%; min-width: 0; max-width: 100%; line-height: 1.55;
+  font-family: inherit; font-size: 16px; font-weight: 400; color: var(--ink);
+  background: var(--field); border: 1px solid var(--line); border-radius: 7px;
+  margin-top: 8px; padding: 11px 12px;
+}
+.future-form textarea {
+  border: 0; border-radius: 0; line-height: 34px; padding: 0 2px;
+  background: repeating-linear-gradient(transparent 0 33px, var(--line) 33px 34px) local;
+  resize: vertical; min-height: 170px;
+}
+.future-form textarea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
+.future-form :is(textarea, input)::placeholder { color: var(--quiet); opacity: .92; }
+.future-writing > span, .future-foot, .future-schedule { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.future-form small { font-size: 12px; line-height: 1.6; color: var(--quiet); font-weight: 400; }
+.future-schedule { flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
+.future-schedule label { min-width: 0; flex: 1 1 260px; }
+.future-zone { display: inline-block; margin-left: 5px; }
+.future-presets, .future-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.future-presets button, .future-secondary {
+  background: var(--field); color: var(--green); border: 1px solid var(--line); padding: 8px 12px;
+  font-size: 13px; font-weight: 600; border-radius: 8px;
+}
+.future-presets button:hover, .future-secondary:hover { background: var(--tint); }
+.future-foot { border-top: 1px dashed var(--line); padding-top: 20px; flex-wrap: wrap; }
+.future-message { font-size: 14px; color: var(--green); line-height: 1.6; }
+.future-message:empty, .future-error:empty { display: none; }
+.future-page .future-error { color: var(--red); font-size: 14px; }
+.future-side { display: grid; gap: 18px; min-width: 0; }
+.future-side > section { padding: clamp(18px, 2vw, 24px); min-width: 0; }
+.future-notes h2 { display: flex; gap: 8px; align-items: center; }
+.future-notes h2 .icon { color: var(--red); }
+.future-notes p, .future-empty { margin-top: 10px; color: var(--quiet); font-size: 14px; line-height: 1.8; }
+.future-empty { padding: 85px 0 12px; text-align: center; background: url('/assets/mailbox.svg') center 10px / 52px auto no-repeat; }
+.future-list article { padding: 15px 0 10px; border-top: 1px dashed var(--line); }
+.future-list article:last-of-type { padding-bottom: 0; }
+.future-list h3 { font-size: 16px; }
+.future-meta, .future-pager { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--quiet); margin-top: 9px; }
+.future-state { background: var(--tint); border-radius: 5px; padding: 3px 6px; color: var(--green); }
+.future-state[data-state=FAILED] { color: var(--red); }
+.future-refresh, .future-text { padding: 4px 6px; border: none; background: transparent; color: var(--green); font-size: 14px; }
+.future-refresh:hover, .future-text:hover { text-decoration: underline; }
+.future-text { margin-left: -6px; }
+.future-list small { display: block; }
+.future-pager { justify-content: center; border-top: 1px dashed var(--line); }
+.future-dialog { max-height: 82dvh; line-height: 1.75; }
+.future-dialog:has(.future-body) { width: min(620px, calc(100% - 32px)); }
+.future-dialog h2 { font-size: 21px; }
+.future-dialog p { margin-top: 10px; font-size: 15px; }
+.future-dialog .future-body { white-space: pre-wrap; border-top: 1px dashed var(--line); padding-top: 14px; }
+.future-dialog .future-written { font-size: 13px; color: var(--quiet); }
+.future-actions { margin-top: 20px; justify-content: flex-end; }
+@media (max-width: 800px) {
+  .future-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .future-paper { padding: 22px 16px; }
+}
+@media (max-width: 520px) {
+  .future-foot .primary { width: 100%; min-height: 44px; }
+  .future-form textarea { height: 204px; }
+  .future-presets button { padding-inline: 9px; }
+  .future-dialog { padding: 19px 16px; }
+  .future-paper header img { width: 25%; }
+}
+@media (max-width: 350px) {
+  .future-label { letter-spacing: .5px; }
+  .future-label i { width: 14px; }
+  .future-paper h1 { font-size: 22px; }
+  .future-presets { gap: 5px; }
+  .future-presets button { padding-inline: 7px; }
+}

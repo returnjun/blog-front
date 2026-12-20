@@ -11,10 +11,19 @@ const steps = {
 };
 const labels = { email: '邮箱', nickname: '公开昵称', password: '密码', code: '邮件验证码' };
 
+function readerChanged() {
+  window.dispatchEvent(new Event('kasukabe:reader-change'));
+  // 跨标签只通知身份有变，不在本机保存读者资料。
+  try { localStorage.setItem('kasukabe:reader-change', String(Date.now())); } catch { /* 恢复焦点时也会核对。 */ }
+}
+
 export async function renderReader(main, { url, signal, navigate }) {
   const paper = element('section', null, 'rd-panel rd-account');
-  const board = decisionReturnPath(url.searchParams.get('next'), location.origin);
-  const next = board || articleReturnPath(url.searchParams.get('next'), location.origin);
+  const target = url.searchParams.get('next');
+  const board = decisionReturnPath(target, location.origin);
+  const letter = target === '/tools/future-letter';
+  const next = letter ? target : board || articleReturnPath(target, location.origin);
+  const back = letter ? '回到未来的一封信' : board ? '回到做个大决定' : '回到文章';
   let email = '';
   main.replaceChildren(paper);
   document.title = '读者账户 · 春日部邮局';
@@ -32,11 +41,13 @@ export async function renderReader(main, { url, signal, navigate }) {
         }
       } finally { logout.disabled = false; }
       clearDrafts();
+      readerChanged();
       email = '';
       showForm('login', '已退出读者账户。');
     });
     paper.replaceChildren(element('h1', '读者账户'), element('h2', reader.nickname),
-      element('p', reader.email, 'rd-meta'), link(board ? '回到做个大决定' : next ? '回到文章' : '浏览文章', next || '/articles'), logout, note);
+      element('p', reader.email, 'rd-meta'), link(next ? back : '浏览文章', next || '/articles'),
+      ...(letter ? [] : [link('我的未来信', '/tools/future-letter')]), logout, note);
   }
 
   function showForm(step, message = '') {
@@ -132,7 +143,8 @@ export async function renderReader(main, { url, signal, navigate }) {
         const result = await api('/reader/' + path, { method: 'POST', body, signal });
         if (signal.aborted) return;
         if (step === 'login') {
-          if (next && !board) claimGuestDraft(url.searchParams.get('commentDraft'), result.id);
+          readerChanged();
+          if (next && !board && !letter) claimGuestDraft(url.searchParams.get('commentDraft'), result.id);
           if (next) await navigate(next);
           else account(result);
         } else if (step === 'register' || step === 'forgot') {
@@ -150,7 +162,7 @@ export async function renderReader(main, { url, signal, navigate }) {
     });
     paper.replaceChildren(heading, form, options);
     if (controls.code && email) controls.code.focus();
-    if (next) paper.append(link(board ? '返回做个大决定' : '返回原文', board ? board.split('#')[0] : next));
+    if (next) paper.append(link(letter ? back : board ? '返回做个大决定' : '返回原文', board ? board.split('#')[0] : next));
   }
 
   async function load() {

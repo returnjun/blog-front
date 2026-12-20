@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const { BLOG_PREVIEW_URL: base, STUDIO_QA_USERNAME: username, STUDIO_QA_PASSWORD: password,
   PLAYWRIGHT_PATH, BROWSER_EXECUTABLE, QA_OUT, STUDIO_EDITOR_ISOLATED } = process.env;
 if (base !== 'http://127.0.0.1:15173' || username !== 'editor-qa' || !password || STUDIO_EDITOR_ISOLATED !== 'yes') {
-  throw Error('仅允许在独立验收环境操作分类、设置、媒体和歌单');
+  throw Error('仅允许在独立验收环境操作设置、媒体和歌单');
 }
 const { chromium } = createRequire(import.meta.url)(PLAYWRIGHT_PATH || 'playwright');
 const browser = await chromium.launch({ executablePath: BROWSER_EXECUTABLE });
@@ -23,6 +23,9 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   page.on('dialog', d => { errors.push('原生弹窗 ' + d.type()); return d.dismiss(); });
   page.on('request', r => {
+    const { pathname, searchParams } = new URL(r.url());
+    if (pathname === '/api/v1/categories' || pathname === prefix + '/categories' ||
+      (pathname === '/api/v1/articles' && searchParams.has('categoryId'))) errors.push('旧分类请求 ' + r.url());
     if (path(r).startsWith(prefix + '/') && r.method() !== 'GET') writes.push(r.method() + ' ' + path(r).slice(prefix.length));
   });
   const read = async response => {
@@ -65,36 +68,22 @@ try {
   assert.equal((await read(login)).username, username);
 
   const key = randomUUID().slice(0, 8);
-  const name = '邮路随笔 ' + key;
-  await page.goto('/admin/categories');
-  await page.getByRole('radio', { name: '雪天', exact: true }).check();
-  await button('新建分类').click();
-  await button('保存分类').click();
-  await toast('分类名称', 'error');
-  assert.equal(writes.length, 0);
-  await button('关闭提醒').click();
-  await page.locator('.mg-category-fields [name=name]').fill(name);
-  await page.locator('.mg-category-fields [name=slug]').fill('notes-' + key);
-  await button('取消').click();
-  await checkDialog('放弃修改');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.mg-category-fields [name=name]').inputValue(), name);
-  const category = await read(await request('POST', '/categories', () => button('保存分类').click()));
-  await toast('已保存分类');
-  await capture('category-saved');
-  const row = page.locator('.mg-row').filter({ hasText: name });
-  await button('删除', row).click();
-  await checkDialog('删除分类', 'category-remove');
-  await cancel();
-  assert((await admin('/categories')).some(c => c.id === category.id));
-  assert.deepEqual(writes, ['POST /categories']);
-  await button('删除', row).click();
-  await read(await request('DELETE', '/categories/' + category.id, () => accept.click()));
-  await toast('已删除分类');
-  assert(!(await admin('/categories')).some(c => c.id === category.id));
-  console.log('分类', category.id, '取消保留编辑，创建和删除各 HTTP 200，取消删除未发请求');
+  await page.goto('/articles?categoryId=1&type=TECH');
+  await page.locator('.cat-choices [aria-current="true"]').filter({ hasText: '技术' }).waitFor();
+  await page.locator('.cat-query [name=tag]').waitFor();
+  await page.locator('.cat-count, .cat-status').first().waitFor();
+  assert.equal(await page.locator('[name=categoryId]').count(), 0);
+  await page.goto('/admin/articles/new');
+  await page.locator('#sc-articleType').waitFor();
+  await page.locator('#sc-tags').waitFor();
+  assert.equal(await page.locator('[name=categoryId]').count(), 0);
+  assert.equal(await page.locator('#studio-nav a[href="/admin/categories"]').count(), 0);
+  assert.deepEqual(errors, []);
 
   await page.goto('/admin/settings');
+  await page.getByRole('radio', { name: '雪天', exact: true }).check();
+  await page.locator('.mg-setting').first().waitFor();
+  assert.equal(writes.length, 0);
   const settings = await admin('/settings');
   const zone = page.locator('.mg-setting [name=site_timezone]');
   const description = page.locator('.mg-setting [name=site_description]');

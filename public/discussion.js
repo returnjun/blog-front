@@ -5,7 +5,15 @@ export async function renderDiscussion(view, article, signal, navigate) {
   const section = element('section', null, 'rd-panel rd-thread');
   section.id = 'comments';
   section.setAttribute('aria-label', '文章评论');
-  const heading = element('h2', '文章评论');
+  const heading = element('header', null, 'rd-thread-head');
+  const count = element('span', null, 'rd-meta');
+  const filter = element('label', null, 'rd-only-mine');
+  const onlyMine = element('input');
+  onlyMine.type = 'checkbox';
+  onlyMine.addEventListener('change', () => { page = 1; load(); });
+  filter.append(onlyMine, '只看我的');
+  filter.hidden = true;
+  heading.append(element('h2', '文章评论'), count, filter);
   const note = feedback();
   const composer = element('div');
   const lists = element('div');
@@ -17,17 +25,26 @@ export async function renderDiscussion(view, article, signal, navigate) {
   const pageSize = 10;
   let reader;
   let open = false;
-  let tab = 'public';
   let page = 1;
   let generation = 0;
   let sending = false;
   const expectedAuthor = () => reader ? 'READER:' + reader.id : undefined;
 
+  function showPublic() {
+    onlyMine.checked = false;
+    page = 1;
+    return load();
+  }
+
   function form() {
     if (sending) return;
     composer.replaceChildren();
     // 是否允许留言由文章决定；是否需要登录只决定提交按钮的行为。
-    if (!open || reader === undefined) return;
+    if (!open) {
+      composer.append(element('p', '本篇已关闭新评论。', 'rd-closed'));
+      return;
+    }
+    if (reader === undefined) return;
     const write = element('form', null, 'rd-form');
     const label = element('label', reader ? '以 ' + reader.nickname + ' 的身份留言' : '写下你的评论');
     const field = element('textarea');
@@ -37,7 +54,7 @@ export async function renderDiscussion(view, article, signal, navigate) {
     field.value = readDraft(article.id, readerId);
     field.addEventListener('input', () => saveDraft(article.id, readerId, field.value));
     label.append(field);
-    const send = element('button', reader ? '提交审核' : '登录后进行评论', 'rd-button rd-primary');
+    const send = element('button', reader ? '发表评论' : '登录后进行评论', 'rd-button rd-primary');
     send.type = 'submit';
     write.append(label, send);
     write.addEventListener('submit', async event => {
@@ -62,20 +79,15 @@ export async function renderDiscussion(view, article, signal, navigate) {
         field.value = '';
         sending = false;
         saveDraft(article.id, readerId, '');
-        tab = 'mine';
-        page = 1;
-        note.textContent = '已提交，等待站主审核。';
-        await load();
+        note.textContent = '评论已发表。';
+        await showPublic();
       } catch (error) {
         if (signal.aborted) return;
         sending = false;
         note.textContent = error.message;
         if (error.status === 401) {
           reader = null;
-          tab = 'public';
-          page = 1;
-          form();
-          await load();
+          await showPublic();
         } else if (error.status === 409 || error.status === 404) {
           await load();
         }
@@ -88,7 +100,7 @@ export async function renderDiscussion(view, article, signal, navigate) {
   }
 
   async function withdraw(button, id) {
-    if (button.disabled || !window.confirm('撤回这条评论？')) return;
+    if (!reader || button.disabled || !window.confirm('撤回这条评论？')) return;
     button.disabled = true;
     try {
       await api('/reader/comments/' + encodeURIComponent(id), { method: 'DELETE', signal, expectedAuthor: expectedAuthor() });
@@ -96,14 +108,15 @@ export async function renderDiscussion(view, article, signal, navigate) {
     } catch (error) {
       if (!signal.aborted) {
         note.textContent = error.message;
-        if (error.status === 401) { reader = null; tab = 'public'; page = 1; await load(); }
+        if (error.status === 401) { reader = null; await showPublic(); }
+        else if (error.status === 404 || error.status === 409) await load();
       }
     } finally { button.disabled = false; }
   }
 
   async function load() {
     const active = ++generation;
-    const mine = tab === 'mine';
+    const mine = reader && onlyMine.checked;
     try {
       const args = '?' + new URLSearchParams({ page, pageSize });
       const result = await api((mine ? ownPath : publicPath) + args, {
@@ -114,24 +127,14 @@ export async function renderDiscussion(view, article, signal, navigate) {
       if (page > last) { page = last; return load(); }
       open = result.open;
       form();
-      const tabs = element('div', null, 'rd-actions');
-      if (reader) {
-        for (const [key, label] of [['public', '公开评论'], ['mine', '我在本篇的评论']]) {
-          const button = action(label, () => { tab = key; page = 1; load(); }, 'rd-tab');
-          button.setAttribute('aria-pressed', String(tab === key));
-          tabs.append(button);
-        }
-      }
-      const summary = result.total
-        ? (mine ? '我的评论' : '公开评论') + ' · ' + result.total + ' 条'
-        : (mine ? '你还没有在本篇留下评论。' : '暂无公开评论。');
+      count.textContent = result.total + ' 条';
+      filter.hidden = !reader;
       lists.replaceChildren();
-      if (reader) lists.append(tabs);
-      lists.append(element('p', summary, 'rd-meta'));
       for (const comment of result.items) {
-        const row = commentRow(comment, mine);
-        if (mine) row.append(action('撤回', event => withdraw(event.currentTarget, comment.id), 'rd-text-button'));
-        lists.append(row);
+        const control = reader && comment.mine
+          ? action('撤回', event => withdraw(event.currentTarget, comment.id), 'rd-text-button')
+          : null;
+        lists.append(commentRow(comment, control));
       }
       if (last > 1) {
         const pages = element('nav', null, 'rd-actions');
@@ -146,10 +149,11 @@ export async function renderDiscussion(view, article, signal, navigate) {
       if (mine && (error.status === 401 || error.status === 409)) {
         if (error.status === 401) reader = null;
         else note.textContent = error.message;
-        tab = 'public'; page = 1;
-        return load();
+        return showPublic();
       }
       composer.replaceChildren();
+      count.textContent = '';
+      filter.hidden = true;
       if (error.status === 404) {
         lists.replaceChildren(element('p', '这篇文章的评论暂不可见。', 'rd-meta'));
       } else lists.replaceChildren(element('p', error.message), action('重新读取评论', load));

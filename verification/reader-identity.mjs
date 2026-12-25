@@ -17,7 +17,8 @@ const browser = await chromium.launch({ headless: true, executablePath: BLOG_CHR
 const runId = Date.now();
 const date = '2026-11-07';
 const article = 'qa-reading-tech';
-const mine = '/reader/articles/' + article + '/comments';
+const threadPath = '/articles/' + article + '/comments';
+const mine = '/reader' + threadPath;
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const errors = [];
 const reports = [];
@@ -101,6 +102,10 @@ try {
   const profile = await api('/reader/session');
   assert.equal(profile.email, first.email);
   const originalId = profile.id;
+  const observer = await context.newPage();
+  observer.on('pageerror', error => errors.push(error.message));
+  await observer.goto('/reader');
+  await observer.getByRole('heading', { name: first.nickname, exact: true }).waitFor();
   const params = 'date=' + date + '&mine=true&as=READER';
   const title = '给书桌添一盏阅读灯 ' + runId;
   const detail = '先把型号和照片保存下来。';
@@ -131,6 +136,8 @@ try {
   await isolated.fill(firstText);
   const otherId = await login(second, true);
   assert.notEqual(originalId, otherId);
+  await observer.getByRole('heading', { name: second.nickname, exact: true }).waitFor();
+  assert.equal(await observer.locator('.rd-account .rd-meta').innerText(), second.email);
   await drafts.reload();
   await drafts.getByText('以 ' + second.nickname + ' 的身份留言', { exact: true }).waitFor();
   assert.equal(await isolated.inputValue(), '');
@@ -147,7 +154,7 @@ try {
   assert.equal(await dialog.locator('.dc-thumb').count(), 1);
   assert.ok(await dialog.getByLabel('我决定').isEditable());
   await evidence(board, 'decision-conflict');
-  await submit(reading, mine, button(comments, '提交审核'), 409);
+  await submit(reading, mine, button(comments, '发表评论'), 409);
   await comments.getByText(/发言账号已切换/).waitFor();
   assert.equal(await field.inputValue(), draft);
   await evidence(reading, 'article-conflict');
@@ -159,14 +166,66 @@ try {
   await drafts.getByText('以 ' + first.nickname + ' 的身份留言', { exact: true }).waitFor();
   assert.equal(await isolated.inputValue(), firstText);
   await evidence(drafts, 'restored-draft');
-  const pending = await submit(reading, mine, button(comments, '提交审核'), 200);
-  assert.equal(pending.status, 'PENDING');
-  assert.equal(pending.body, draft);
-  await comments.locator('.rd-comment').filter({ hasText: draft }).waitFor();
-  assert.equal((await api(mine)).items[0].id, pending.id);
+  const onlyMine = comments.getByRole('checkbox', { name: '只看我的' });
+  const [ownList] = await Promise.all([
+    reading.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1' + mine),
+    onlyMine.check()
+  ]);
+  assert.equal(ownList.status(), 200);
+  assert.equal(await ownList.request().headerValue('x-blog-expected-author'), 'READER:' + originalId);
+  assert.equal(await field.inputValue(), draft);
+  const [published, publicList] = await Promise.all([
+    submit(reading, mine, button(comments, '发表评论'), 200),
+    reading.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1' + threadPath)
+  ]);
+  assert.equal(published.status, 'PUBLISHED');
+  assert.equal(published.mine, true);
+  assert.equal(published.body, draft);
+  assert.equal(new URL(publicList.url()).searchParams.get('page'), '1');
+  assert.equal(publicList.status(), 200);
+  assert.match((await publicList.headerValue('cache-control')) || '', /no-store/);
+  const latest = (await publicList.json()).data.items[0];
+  assert.equal(latest.id, published.id);
+  assert.equal(latest.mine, true);
+  const ownRow = comments.locator('.rd-comment').filter({ hasText: draft });
+  await button(ownRow, '撤回').waitFor();
+  assert.equal(await onlyMine.isChecked(), false);
+  assert.equal((await api(mine)).items[0].id, published.id);
+  await evidence(reading, 'comment-published');
   await reading.reload();
   assert.equal(await field.inputValue(), '');
-  console.log('评论草稿已验证游客登录交接、刷新保留、跨账号/标签页隔离和提交清空');
+  const visitor = await browser.newPage({ baseURL: base, viewport: { width: 390, height: 844 } });
+  visitor.on('pageerror', error => errors.push(error.message));
+  await visitor.goto(articlePath);
+  const publicRow = visitor.locator('#comments .rd-comment').filter({ hasText: draft });
+  await publicRow.waitFor();
+  assert.equal(await button(publicRow, '撤回').count(), 0);
+  assert.equal(await visitor.getByRole('checkbox', { name: '只看我的' }).count(), 0);
+  await evidence(visitor, 'comment-public');
+  assert.equal(await login(second, true), otherId);
+  await drafts.reload();
+  const otherRow = drafts.locator('#comments .rd-comment').filter({ hasText: draft });
+  await otherRow.waitFor();
+  assert.equal(await button(otherRow, '撤回').count(), 0);
+  const visible = (await api(threadPath)).items.find(item => item.id === published.id);
+  assert.equal(visible.mine, false);
+  assert.equal(await login(first, true), originalId);
+  await reading.bringToFront();
+  reading.once('dialog', dialog => dialog.accept());
+  const [withdrawn] = await Promise.all([
+    reading.waitForResponse(r => r.request().method() === 'DELETE' &&
+      new URL(r.url()).pathname === '/api/v1/reader/comments/' + published.id),
+    button(ownRow, '撤回').click()
+  ]);
+  assert.equal(withdrawn.status(), 200);
+  assert.equal(await withdrawn.request().headerValue('x-blog-expected-author'), 'READER:' + originalId);
+  await ownRow.waitFor({ state: 'detached' });
+  await visitor.reload();
+  await visitor.locator('#comments .rd-meta').waitFor();
+  assert.equal(await publicRow.count(), 0);
+  assert.equal((await api(mine)).total, 0);
+  await visitor.close();
+  console.log('评论草稿交接、切号隔离、直接公开、仅本人可撤回和撤回后访客不可见均已验证');
   const created = await submit(board, '/decisions', button(dialog, '发布决定'), 200);
   assert.equal(created.title, title);
   assert.equal(created.detail, detail);
@@ -193,6 +252,22 @@ try {
   assert.equal((await api(thread)).items[0].id, message.id);
   assert.equal(message.author.nickname, first.nickname);
   await evidence(board, 'decision-message');
+  await observer.getByRole('heading', { name: first.nickname, exact: true }).waitFor();
+  await account.bringToFront();
+  const [exit] = await Promise.all([
+    account.waitForResponse(r => r.request().method() === 'DELETE' &&
+      new URL(r.url()).pathname === '/api/v1/reader/session'),
+    button(account, '退出读者账户').click()
+  ]);
+  assert.equal(exit.status(), 200);
+  assert.equal(await exit.request().headerValue('x-blog-expected-author'), 'READER:' + originalId);
+  await observer.getByText('登录已失效或已在其他标签页退出。', { exact: true }).waitFor();
+  assert.equal(await observer.locator('.rd-account h2').count(), 0);
+  await observer.locator('input[name=email]').fill(second.email);
+  await login(first);
+  await observer.bringToFront();
+  assert.equal(await observer.locator('input[name=email]').inputValue(), second.email);
+  console.log('跨标签切换及退出同步完成，未覆盖正在填写的登录表单');
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ originalId, otherId, reports, filteredPage: board.url(), errors }));
 } finally {

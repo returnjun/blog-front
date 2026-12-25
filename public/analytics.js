@@ -33,11 +33,13 @@ function visitorId() {
 export function trackPublicPage(signal, { slug, articleStats } = {}) {
   if (signal.aborted) return;
   const footer = document.getElementById('site-online');
+  const visitors = document.getElementById('home-visitors');
   let needsVisit = Boolean(slug);
   let busy = false;
   let timer;
   function clear() {
     footer.hidden = true;
+    if (visitors) visitors.hidden = true;
     if (articleStats) articleStats.hidden = true;
   }
   async function update() {
@@ -57,6 +59,10 @@ export function trackPublicPage(signal, { slug, articleStats } = {}) {
       if (id) needsVisit = false;
       footer.textContent = '全站在线 ' + number.format(result.siteOnline) + ' 人';
       footer.hidden = false;
+      if (visitors) {
+        visitors.hidden = !Number.isSafeInteger(result.siteVisitors) || result.siteVisitors < 0;
+        if (!visitors.hidden) visitors.querySelector('[data-visitor-total]').textContent = number.format(result.siteVisitors);
+      }
       if (articleStats) {
         articleStats.textContent = '阅读 ' + number.format(result.viewCount) + ' 次 · 本文在线 ' + number.format(result.articleOnline) + ' 人';
         articleStats.hidden = false;

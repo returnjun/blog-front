@@ -139,6 +139,17 @@ try {
   await page.locator('.site-nav a[href="/tools"]').click();
   await page.locator('.pocket-focus').waitFor();
   assert.equal((await check(page, false)).y, 0);
+  // 断网时首次打开尚未加载的页面，不能让应用永久停留在加载文案。
+  await page.context().setOffline(true);
+  try {
+    await page.locator('.site-nav a[href="/albums"]').click();
+    await page.getByRole('heading', { name: '页面未能加载' }).waitFor();
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await page.getByRole('button', { name: '重新加载', exact: true }).click();
+  await page.locator('.album-index').waitFor();
+  console.log('Offline route and retry verified');
   await page.goto('/admin/');
   assert.equal(await page.locator('.site-header').evaluate(el => getComputedStyle(el).position), 'static');
   await page.context().close();

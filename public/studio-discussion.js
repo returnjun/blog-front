@@ -1,4 +1,4 @@
-import { action, commentRow, element, feedback, link, statusNames } from './discussion-ui.js';
+import { action, commentRow, element, feedback, link } from './discussion-ui.js';
 import { ask, flash } from './studio-feedback.js';
 
 // 评论开关独立保存，调整开关无需提交文章正文。
@@ -117,28 +117,22 @@ function readerManagement(api, signal) {
   return panel;
 }
 
-export async function renderModeration(root, { api, go, query, signal, onDirty, onLeave }) {
-  const filters = ['PENDING', 'APPROVED', 'REJECTED', 'HIDDEN', 'WITHDRAWN'];
-  const requestedStatus = query.get('status');
-  const status = filters.includes(requestedStatus) ? requestedStatus : 'PENDING';
+// 升级前已打开的写作台首次进入评论页时仍按旧名称加载，同一入口只提供评论管理。
+export { renderCommentManagement as renderModeration };
+
+export async function renderCommentManagement(root, { api, go, query, signal, onDirty, onLeave }) {
   const requestedPage = Number(query.get('page'));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const pageSize = 20;
-  const url = (state, number = 1) => '/admin/comments?' + new URLSearchParams({ status: state, page: number });
-  const filtersBar = element('nav', null, 'rd-actions');
-  filtersBar.setAttribute('aria-label', '按审核状态筛选');
-  for (const value of filters) {
-    const anchor = link(statusNames[value], url(value));
-    if (value === status) anchor.setAttribute('aria-current', 'page');
-    filtersBar.append(anchor);
-  }
-  const panel = element('section', null, 'st-panel rd-moderation');
+  const url = number => number === 1 ? '/admin/comments' : '/admin/comments?page=' + number;
+  const panel = element('section', null, 'st-panel rd-comments-admin');
   const note = feedback();
   const list = element('div');
-  panel.append(element('h1', '评论审核'), filtersBar, note, list);
+  panel.append(element('h1', '评论管理'), note, list);
+
   let pending = 0;
   async function request(path, options) {
-    if (options.method !== 'PUT') return api(path, options);
+    if (!options.method || options.method === 'GET') return api(path, options);
     pending++;
     try { return await api(path, options); }
     finally { pending--; }
@@ -151,49 +145,51 @@ export async function renderModeration(root, { api, go, query, signal, onDirty, 
   });
   root.replaceChildren(panel, readerManagement(request, signal));
 
+  async function remove(item, trigger) {
+    if (!await ask({
+      title: '删除这条评论？',
+      message: '将删除「' + item.nickname + '」在《' + item.articleTitle + '》下的评论。',
+      confirmLabel: '删除评论', tone: 'danger', signal
+    })) return;
+    if (signal.aborted || trigger.disabled || !trigger.isConnected) return;
+    for (const button of list.querySelectorAll('button')) button.disabled = true;
+    trigger.setAttribute('aria-busy', 'true');
+    trigger.textContent = '删除中…';
+    try {
+      await request('/admin/comments/' + encodeURIComponent(item.id), { method: 'DELETE', signal });
+      if (signal.aborted) return;
+      note.textContent = '评论已删除。';
+      flash(note.textContent, { signal });
+    } catch (error) {
+      if (signal.aborted) return;
+      note.textContent = error.message;
+      flash(error.message, { tone: 'error', signal });
+    }
+    await load();
+  }
+
   async function load() {
     try {
-      const data = await api('/admin/comments?' + new URLSearchParams({ status, page, pageSize }), { signal });
+      const data = await api('/admin/comments?' + new URLSearchParams({ page, pageSize }), { signal });
       if (signal.aborted) return;
       const last = Math.max(1, Math.ceil(data.total / pageSize));
-      if (page > last && await go(url(status, last))) return;
+      if (page > last && await go(url(last))) return;
       list.replaceChildren();
-      if (!data.items.length) list.append(element('p', '暂无' + statusNames[status] + '评论。', 'rd-meta'));
+      if (!data.items.length) list.append(element('p', '暂无评论。', 'rd-meta'));
       for (const item of data.items) {
+        const del = action('删除', event => remove(item, event.currentTarget), 'st-btn rd-delete');
         const row = commentRow(item);
-        row.prepend(link(item.articleTitle, '/admin/articles/' + item.articleId));
-        const choices = item.status === 'PENDING' ? [['APPROVED', '通过'], ['REJECTED', '驳回']]
-          : item.status === 'APPROVED' ? [['HIDDEN', '隐藏']] : [];
-        const actions = element('div', null, 'rd-actions');
-        for (const [target, caption] of choices) {
-          actions.append(action(caption, async event => {
-            // 操作会重新分页，避免同一列表并发刷新后旧结果覆盖新结果。
-            for (const button of list.querySelectorAll('button')) button.disabled = true;
-            event.currentTarget.setAttribute('aria-busy', 'true');
-            event.currentTarget.textContent = '处理中…';
-            try {
-              await request('/admin/comments/' + encodeURIComponent(item.id) + '/status', {
-                method: 'PUT', body: { status: target }, signal
-              });
-              if (signal.aborted) return;
-              note.textContent = '评论' + statusNames[target] + '。';
-              flash(note.textContent, { tone: 'success', signal });
-            } catch (error) {
-              if (signal.aborted) return;
-              note.textContent = error.message;
-              flash(error.message, { tone: 'error', signal });
-            }
-            if (!signal.aborted) await load();
-          }, 'st-btn'));
-        }
-        if (choices.length) row.append(actions);
+        const source = element('div', null, 'rd-actions rd-comment-source');
+        source.append(link(item.articleTitle, '/admin/articles/' + item.articleId), del);
+        row.prepend(source);
         list.append(row);
       }
       if (last > 1 || page > last) {
         const pager = element('nav', null, 'rd-actions');
-        if (page > 1) pager.append(link('上一页', url(status, page - 1)));
+        pager.setAttribute('aria-label', '评论分页');
+        if (page > 1) pager.append(link('上一页', url(page - 1)));
         pager.append(element('span', page + ' / ' + last));
-        if (page < last) pager.append(link('下一页', url(status, page + 1)));
+        if (page < last) pager.append(link('下一页', url(page + 1)));
         list.append(pager);
       }
     } catch (error) {

@@ -6,6 +6,12 @@ import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { pageUrl } from '../public/catalog-elements.js';
+import { renderCommentManagement, renderModeration } from '../public/studio-discussion.js';
+
+test('已经打开的旧写作台与新入口共用评论管理页面', () => {
+  assert.equal(typeof renderCommentManagement, 'function');
+  assert.equal(renderModeration, renderCommentManagement);
+});
 
 const server = fileURLToPath(new URL('../server.mjs', import.meta.url));
 
@@ -35,7 +41,7 @@ test('访客页和写作台在前端独立提供，旧页面路径不会转发',
   const studio = await readFile(new URL('../public/studio.html', import.meta.url), 'utf8');
   const home = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   for (const route of ['/admin', '/admin/', '/admin/index.html', '/admin/articles/new',
-    '/admin/drafts', '/admin/drafts/?page=2', '/admin/articles?inTrash=true', '/admin/comments?status=PENDING',
+    '/admin/drafts', '/admin/drafts/?page=2', '/admin/articles?inTrash=true', '/admin/comments', '/admin/comments?page=2',
     '/admin/ai', '/admin/ai?conversation=18', '/admin/music',
     '/admin/articles/18', '/admin/tools/2', '/admin/projects?page=2', '/admin/media', '/admin/settings']) {
     const response = await fetch(new URL(route, address));

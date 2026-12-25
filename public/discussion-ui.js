@@ -44,10 +44,6 @@ export function articleReturnPath(raw, origin) {
   } catch { return null; }
 }
 
-export const statusNames = {
-  PENDING: '待审核', APPROVED: '已公开', REJECTED: '未通过', HIDDEN: '已隐藏', WITHDRAWN: '已撤回'
-};
-
 const draftPrefix = 'blog.comment.draft:';
 const memoryDrafts = new Map();
 
@@ -91,17 +87,17 @@ export function clearDrafts() {
   } catch { /* 浏览器关闭存储时无需处理。 */ }
 }
 
-export function commentRow(comment, showStatus = false) {
+export function commentRow(comment, control) {
   const row = element('article', null, 'rd-comment');
   const head = element('header');
   head.append(element('strong', comment.nickname));
-  if (showStatus) head.append(element('span', statusNames[comment.status] || comment.status, 'rd-status'));
   const date = new Date(comment.createdAt);
   if (!Number.isNaN(date.getTime())) {
     const time = element('time', date.toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }));
     time.dateTime = comment.createdAt;
     head.append(time);
   }
+  if (control) head.append(control);
   // 留言为纯文本，包含标签、代码或链接的正文也按原文显示。
   row.append(head, element('p', comment.body, 'rd-body'));
   return row;

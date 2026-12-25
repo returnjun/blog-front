@@ -110,10 +110,28 @@ function showInbox(config, pageSignal) {
   return load(tabs.some(tab => tab.dataset.type === savedType) ? savedType : '');
 }
 
-async function renderPage() {
+function renderPage() {
   currentPage?.abort();
-  currentPage = new AbortController();
-  const { signal } = currentPage;
+  const page = new AbortController();
+  currentPage = page;
+  return renderRoute(page.signal).catch(() => {
+    if (page.signal.aborted) return;
+    // 路由已开始挂载时也要释放监听器。整页重载可重新获取浏览器记住的失败模块。
+    page.abort();
+    document.title = '页面加载失败 · 春日部邮局';
+    const view = element('div', 'wrap cat-page');
+    const status = element('section', 'cat-status');
+    status.setAttribute('role', 'alert');
+    const retry = element('button', 'cat-button', '重新加载');
+    retry.type = 'button';
+    retry.onclick = () => location.reload();
+    status.append(element('h1', '', '页面未能加载'), retry);
+    view.append(status);
+    main.replaceChildren(view);
+  });
+}
+
+async function renderRoute(signal) {
   const url = new URL(location.href);
   displayedRoute = url.pathname + url.search;
   window.dispatchEvent(new Event('kasukabe:route'));
@@ -180,12 +198,10 @@ async function navigate(href, push = true) {
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   header.restore();
-  if (saved?.scrollY) {
-    await page;
-    if (!signal.aborted) {
-      window.scrollTo(0, saved.scrollY);
-      header.restore(saved.navHidden);
-    }
+  await page;
+  if (saved?.scrollY && !signal.aborted) {
+    window.scrollTo(0, saved.scrollY);
+    header.restore(saved.navHidden);
   }
 }
 

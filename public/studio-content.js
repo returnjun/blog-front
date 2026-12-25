@@ -1,5 +1,6 @@
 import { approvePublicArticleMedia, uploadArticleBodyMedia, uploadArticleImage } from './studio-article-media.js';
 import { ask, flash } from './studio-feedback.js';
+import { validateLength } from './studio-text.js';
 import { commentSetting } from './studio-discussion.js';
 import { createInlineMediaEditor } from './inline-media-editor.js';
 import { articlePreviewButton } from './studio-article-preview.js';
@@ -29,18 +30,11 @@ const fields = {
   repositoryUrl: ['源码地址', 'url'], demoUrl: ['演示地址', 'url'], entryUrl: ['工具入口', 'text']
 };
 const pageSize = 12;
-const articleLimits = { title: 200, summary: 500 };
-
-// ArticleContent 和 ArticleManagementFilter 按 Unicode 码点计数。保留完整粘贴值，
-// 超限时由表单拦截提交；原生 maxlength 会截断文字，并把某些表情按两个字符计算。
-function validateLength(control, label, limit) {
-  let count = 0;
-  for (const ch of control.value.trim()) if (++count > limit) break;
-  const error = count > limit ? label + '最多 ' + limit + ' 字，请缩短后再提交。' : '';
-  control.setCustomValidity(error);
-  control.setAttribute('aria-invalid', String(!!error));
-  return error;
-}
+const editorLimits = {
+  articles: { title: 200, summary: 500 },
+  projects: { name: 200, summary: 500 },
+  tools: { name: 100 }
+};
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -127,7 +121,7 @@ function articleFilterForm(shelf, filters, go) {
   title.type = 'search';
   title.placeholder = '输入部分标题';
   const search = field('q', '文章标题', title);
-  const validateTitle = () => validateLength(title, '标题关键词', articleLimits.title);
+  const validateTitle = () => validateLength(title, '标题关键词', editorLimits.articles.title);
   validateTitle();
   title.addEventListener('input', validateTitle);
   search.classList.add('sc-filter-title');
@@ -314,7 +308,6 @@ function createField(key, record, section) {
     }
   }
   if (['name', 'title'].includes(key)) {
-    if (section !== 'articles') control.maxLength = section === 'tools' ? 100 : 200;
     control.placeholder = '写下' + labelText;
     control.classList.add('sc-title-field');
   }
@@ -325,7 +318,10 @@ function createField(key, record, section) {
     control.placeholder = section === 'articles' && !record.id ? '留空可自动生成' : '例如 spring-letter';
     control.title = '使用小写英文字母、数字，用单个短横线分隔词段';
   }
-  if (key === 'summary' && section !== 'articles') control.maxLength = 500;
+  if (key === 'contentDate') {
+    control.min = '1000-01-01';
+    control.max = '9999-12-31';
+  }
   if (key === 'entryUrl') control.placeholder = '站内路径或 https://…';
   control.name = key;
   fillControl(control, fieldValue(record, key) ?? initial);
@@ -790,9 +786,9 @@ async function renderEditor(root, ctx) {
   function validateTime() {
     return refreshTime?.(record, planning(), controls.visibility.value) || '';
   }
-  function articleLengthError() {
-    if (section !== 'articles') return '';
-    const errors = Object.entries(articleLimits).map(([key, limit]) => validateLength(controls[key], fields[key][0], limit));
+  function editorLengthError() {
+    const errors = Object.entries(editorLimits[section]).map(([key, limit]) =>
+      validateLength(controls[key], key === 'name' ? spec.name + '名称' : fields[key][0], limit));
     return errors.find(Boolean) || '';
   }
   function statusLine() {
@@ -839,7 +835,7 @@ async function renderEditor(root, ctx) {
   }
   function refreshActions() {
     // 保存、合并冲突和还原版本都会通过代码填回字段，不触发 input。
-    articleLengthError();
+    editorLengthError();
     validateTime();
     discussionSetting?.show(record.id, !!record.deletedAt, record.status);
     name.textContent = about ? '关于我' : (record.id ? '编辑' : '新建') + spec.name;
@@ -989,9 +985,9 @@ async function renderEditor(root, ctx) {
   }
   function save(automatic, publicMedia = []) {
     if (pending) return pending;
-    if (blocked || bodyUploading || record.deletedAt) return Promise.resolve(false);
+    if (signal.aborted || ctx.isSessionLocked?.() || blocked || bodyUploading || record.deletedAt) return Promise.resolve(false);
     if (record.id && !dirty()) return Promise.resolve(true);
-    const lengthError = articleLengthError() || validateTime();
+    const lengthError = editorLengthError() || validateTime();
     if (lengthError) {
       note(lengthError, true);
       return Promise.resolve(false);
@@ -1067,7 +1063,7 @@ async function renderEditor(root, ctx) {
       const invalid = form.querySelector(':invalid:not(fieldset)');
       const label = fields[invalid?.name]?.[0];
       const hint = invalid?.validity.patternMismatch ? invalid.title : invalid?.validationMessage;
-      warn(articleLengthError() || (label ? '请检查「' + label + '」，' + hint : '请检查标出的内容。'));
+      warn(editorLengthError() || (label ? '请检查「' + label + '」，' + hint : '请检查标出的内容。'));
       return;
     }
     const wasNew = !record.id;
@@ -1166,7 +1162,7 @@ async function renderEditor(root, ctx) {
     }
     statusLine();
     if (!blocked) {
-      const error = articleLengthError() || validateTime();
+      const error = editorLengthError() || validateTime();
       note(error, !!error);
     }
     schedule();
@@ -1187,6 +1183,8 @@ async function renderEditor(root, ctx) {
     if (pending) await pending;
     if (!dirty()) return true;
     if (!blocked && draft() && await save(true) && !dirty()) return true;
+    // 自动保存可能刚触发重新登录，不能在登录页再次询问是否放弃草稿。
+    if (ctx.isSessionLocked?.()) return false;
     return ask({
       title: '放弃未保存的修改？', message: '离开后，本页未保存的' + spec.name + '修改会丢失。',
       confirmLabel: '放弃并离开', cancelLabel: '继续编辑', tone: 'danger', signal

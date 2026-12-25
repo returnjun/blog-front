@@ -1,10 +1,17 @@
 import { icon, node } from './catalog-elements.js';
 import { ask, flash } from './studio-feedback.js';
+import { validateLength } from './studio-text.js';
 import { uploadArticleImage } from './studio-article-media.js';
 import { enableImageViewer } from './article-image-viewer.js';
 
 const endpoint = '/admin/albums';
 const maxPhotos = 300;
+
+function limitText(control, label, limit) {
+  const check = () => validateLength(control, label, limit);
+  control.addEventListener('input', check);
+  check();
+}
 
 function button(label, run, cls = 'st-btn', symbol) {
   const b = node('button', cls, label);
@@ -201,10 +208,10 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
     const fields = node('div', 'sa-fields');
     const title = node('input');
     title.name = 'title';
-    title.maxLength = 80;
     title.placeholder = '比如，十二月的北京';
     title.value = saved?.title || '';
     title.required = true;
+    limitText(title, '相册名称', 80);
     const visibility = node('select');
     visibility.name = 'visibility';
     visibility.add(new Option('私密', 'PRIVATE'));
@@ -212,10 +219,10 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
     visibility.value = saved?.visibility || 'PRIVATE';
     const description = node('textarea');
     description.name = 'description';
-    description.maxLength = 500;
     description.rows = 2;
     description.placeholder = '写几句话，记下这组照片的故事';
     description.value = saved?.description || '';
+    limitText(description, '相册简介', 500);
     fields.append(field('相册名称', title), field('可见性', visibility), field('相册简介（选填）', description));
 
     const chooser = node('input');
@@ -309,8 +316,8 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
         const caption = node('input');
         caption.placeholder = '添加照片说明';
         caption.setAttribute('aria-label', position + '说明');
-        caption.maxLength = 200;
         caption.value = p.caption || '';
+        limitText(caption, '照片说明', 200);
         caption.oninput = () => { img.title = p.caption = caption.value; changed(); };
         const actions = node('div', 'sa-options');
         const pin = button('', () => {
@@ -375,6 +382,8 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
         title.focus();
         return;
       }
+      const invalid = sheet.querySelector('input:invalid, textarea:invalid');
+      if (invalid) { invalid.reportValidity(); return; }
       const newlyPublic = visibility.value === 'PUBLIC'
         ? photos.filter(p => saved?.visibility !== 'PUBLIC' || !previous.has(p.mediaId)) : [];
       if (newlyPublic.length && !await approval(newlyPublic, cover, signal)) return;

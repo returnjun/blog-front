@@ -25,16 +25,24 @@ export async function renderReader(main, { url, signal, navigate }) {
   const next = letter ? target : board || articleReturnPath(target, location.origin);
   const back = letter ? '回到未来的一封信' : board ? '回到做个大决定' : '回到文章';
   let email = '';
+  let displayedReader;
+  let revision = 0;
+  let canRefresh = () => true;
   main.replaceChildren(paper);
   document.title = '读者账户 · 春日部邮局';
 
   function account(reader) {
     const note = feedback();
+    if (displayedReader && displayedReader !== reader.id) note.textContent = '读者账号已切换。';
+    displayedReader = reader.id;
+    email = '';
     const logout = action('退出读者账户', async () => {
       logout.disabled = true;
+      revision++;
       try {
-        await api('/reader/session', { method: 'DELETE', signal });
+        await api('/reader/session', { method: 'DELETE', expectedAuthor: 'READER:' + reader.id, signal });
       } catch (error) {
+        if (error.status === 409 && !signal.aborted) return load();
         if (signal.aborted || error.status !== 401) {
           if (!signal.aborted) note.textContent = error.message;
           return;
@@ -45,12 +53,14 @@ export async function renderReader(main, { url, signal, navigate }) {
       email = '';
       showForm('login', '已退出读者账户。');
     });
+    canRefresh = () => !logout.disabled;
     paper.replaceChildren(element('h1', '读者账户'), element('h2', reader.nickname),
       element('p', reader.email, 'rd-meta'), link(next ? back : '浏览文章', next || '/articles'),
       ...(letter ? [] : [link('我的未来信', '/tools/future-letter')]), logout, note);
   }
 
   function showForm(step, message = '') {
+    displayedReader = null;
     const { title, path, submit: caption, fields } = steps[step];
     const heading = element('h1', title);
     const form = element('form', null, 'rd-form');
@@ -122,7 +132,10 @@ export async function renderReader(main, { url, signal, navigate }) {
         options.append(resend);
       }
     }
+    // 其他标签页的会话变化不能打断注册、重置密码或覆盖正在填写的登录表单。
+    canRefresh = () => step === 'login' && !send.disabled && !controls.email.value && !controls.password.value;
     function busy(value) {
+      if (value) revision++;
       send.disabled = value;
       controls.email.readOnly = value;
       for (const button of options.querySelectorAll('button')) button.disabled = value;
@@ -165,14 +178,30 @@ export async function renderReader(main, { url, signal, navigate }) {
     if (next) paper.append(link(letter ? back : board ? '返回做个大决定' : '返回原文', board ? board.split('#')[0] : next));
   }
 
-  async function load() {
-    paper.replaceChildren(element('p', '正在读取账户…'));
+  async function load(refresh = false) {
+    if (refresh && !canRefresh()) return;
+    const request = ++revision;
+    const stale = () => signal.aborted || request !== revision || (refresh && !canRefresh());
+    if (!refresh) paper.replaceChildren(element('p', '正在读取账户…'));
     try {
       const reader = await currentReader(signal);
-      if (!signal.aborted) reader ? account(reader) : showForm('login');
+      if (stale() || (refresh && displayedReader === (reader?.id ?? null))) return;
+      if (reader) account(reader);
+      else showForm('login', displayedReader ? '登录已失效或已在其他标签页退出。' : '');
     } catch (error) {
-      if (!signal.aborted) paper.replaceChildren(element('p', error.message), action('重试', load));
+      if (stale()) return;
+      displayedReader = undefined;
+      paper.replaceChildren(element('p', error.message), action('重试', () => load()));
     }
   }
+  window.addEventListener('storage', event => {
+    if (event.key === 'kasukabe:reader-change') load(true);
+  }, { signal });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) load(true);
+  }, { signal });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) load(true);
+  }, { signal });
   await load();
 }

@@ -1,6 +1,7 @@
 import { api as request } from './api.js';
 import { articleListUrl, articleShelfTitles, readArticleShelf } from './studio-article-shelves.js';
 import { mountActivity } from './studio-activity.js';
+import { renderCommentManagement } from './studio-discussion.js';
 import { flash } from './studio-feedback.js';
 
 const nav = document.querySelector('#studio-nav');
@@ -16,7 +17,7 @@ const sections = {
   desk: ['工作台', 'home'], ai: ['对话', 'chat'], drafts: [articleShelfTitles.drafts, 'pen'], articles: [articleShelfTitles.finished, 'book'], projects: ['作品展柜', 'case'],
   tools: ['工具口袋', 'grid'], albums: ['相册管理', 'image'], music: ['背景音乐', 'music'],
   about: ['关于我', 'user'],
-  comments: ['评论审核', 'mail'], media: ['媒体库', 'mail'], settings: ['站点设置', 'settings']
+  comments: ['评论管理', 'mail'], media: ['媒体库', 'mail'], settings: ['站点设置', 'settings']
 };
 let profile = null;
 let authGeneration = 0;
@@ -92,6 +93,8 @@ function highlightSection(key) {
 
 function showLogin(message) {
   locked = true;
+  // 隐藏工作区不会解除原生模态框对登录表单的锁定。关闭后保留编辑中的页面。
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   check.hidden = true;
   workspace.hidden = true;
   identity.hidden = signout.hidden = true;
@@ -174,7 +177,8 @@ signout.addEventListener('click', async () => {
 });
 
 async function mayLeave() {
-  return !leaveGuard || await leaveGuard();
+  if (locked) return !dirty?.();
+  return (!leaveGuard || await leaveGuard()) && !locked;
 }
 function replace(path) {
   history.replaceState({ studioIndex: historyIndex }, '', path);
@@ -351,6 +355,7 @@ async function render() {
   window.scrollTo(0, 0);
   const ctx = {
     section, id: id || null, query, articleShelf, signal, api, go, notify,
+    isSessionLocked: () => locked,
     setArticleShelf: shelf => {
       if (signal.aborted) return;
       highlightSection(shelf === 'drafts' ? 'drafts' : 'articles');
@@ -376,10 +381,8 @@ async function render() {
       const { renderMusicStudio } = await import('./studio-music.js');
       if (!signal.aborted) await renderMusicStudio(view, ctx);
     } else if (section === 'comments') {
-      const { renderModeration } = await import('./studio-discussion.js');
-      if (!signal.aborted) await renderModeration(view, ctx);
-    }
-    else if (['articles', 'projects', 'tools'].includes(section)) {
+      await renderCommentManagement(view, ctx);
+    } else if (['articles', 'projects', 'tools'].includes(section)) {
       const { renderContent } = await import('./studio-content.js');
       if (!signal.aborted) await renderContent(view, ctx);
     } else {

@@ -1,55 +1,112 @@
 import assert from 'node:assert/strict';
-import { isAbsolute } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 
-// 对独立验收文章实际计入一次阅读，全程走浏览器、前端和后端的正常入口。
-if (!process.argv[2]) throw new Error('用法：node verification/analytics-multitab.mjs <公开测试文章的完整网址>');
-const article = new URL(process.argv[2]);
-const match = article.pathname.match(/^\/articles\/([a-z0-9-]+)\/?$/);
-if (!match) throw new Error('请指定已发布的技术、生活或日记测试文章');
-const snapshotUrl = new URL('/api/v1/analytics/articles/' + match[1], article);
-const moduleName = process.env.BLOG_PLAYWRIGHT_MODULE || 'playwright';
-const { chromium } = await import(isAbsolute(moduleName) ? pathToFileURL(moduleName).href : moduleName);
+// 在独立站点的同一自然日内实际计入一人次、一次首页浏览、两篇各一次阅读。
+const { BLOG_PREVIEW_URL, QA_OUT, BLOG_PLAYWRIGHT_MODULE, PLAYWRIGHT_PATH,
+  BLOG_CHROME_EXECUTABLE, BROWSER_EXECUTABLE } = process.env;
+const target = new URL(process.argv[2] || BLOG_PREVIEW_URL);
+if (!['127.0.0.1', 'localhost'].includes(target.hostname) || ['', '5173', '8091'].includes(target.port)) {
+  throw new Error('请设置 BLOG_PREVIEW_URL 指向隔离的本机前端，或传入该站已发布的文章完整网址');
+}
+const firstSlug = target.pathname.match(/^\/articles\/([a-z0-9-]+)\/?$/)?.[1];
+if (!firstSlug && target.pathname !== '/') throw new Error('请指定已发布的技术、生活或日记测试文章');
+const { chromium } = createRequire(import.meta.url)(BLOG_PLAYWRIGHT_MODULE || PLAYWRIGHT_PATH || 'playwright');
+const uuidV4 = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+const visitors = new Set();
+const reports = new Set();
+const errors = [];
+const format = new Intl.NumberFormat('zh-CN');
+if (QA_OUT) await mkdir(QA_OUT, { recursive: true });
 
-async function snapshot() {
-  const response = await fetch(snapshotUrl, { cache: 'no-store' });
+async function get(path) {
+  const response = await fetch(new URL('/api/v1' + path, target), { cache: 'no-store', redirect: 'error' });
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.code, '0000');
   return result.data;
 }
 
-const browser = await chromium.launch({ headless: true, executablePath: process.env.BLOG_CHROME_EXECUTABLE });
+async function visit(page, slug, navigate) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/analytics/visit'),
+    navigate()
+  ]);
+  assert.equal(response.status(), 200);
+  const { articleSlug, pagePath, visitorId, pageViewId } = response.request().postDataJSON();
+  assert.equal(articleSlug, slug);
+  assert.equal(pagePath, slug ? '/articles/' + slug : '/', '不同入口都应上报同一个规范路径');
+  assert.match(visitorId, uuidV4);
+  assert.match(pageViewId, uuidV4);
+  visitors.add(visitorId.toLowerCase());
+  assert.ok(!reports.has(pageViewId.toLowerCase()), '各次打开都应发出独立的上报');
+  reports.add(pageViewId.toLowerCase());
+  const result = await response.json();
+  assert.equal(result.code, '0000');
+  assert.equal(result.data.siteViews, result.data.homeViews + result.data.articleViews, '每次访问的总浏览与分项一致');
+  if (slug) {
+    const count = format.format(result.data.viewCount);
+    await page.locator('.cat-readership').filter({ hasText: '阅读 ' + count + ' 次' }).waitFor();
+  }
+  return result.data;
+}
+
+const list = await get('/articles?page=1&size=2');
+const a = firstSlug || list.items[0]?.slug;
+const b = list.items.find(item => item.slug !== a)?.slug;
+assert.ok(a && b, '隔离库需至少两篇公开文章');
+const snapshot = slug => get('/analytics/articles/' + slug);
+const [before, beforeB] = await Promise.all([snapshot(a), snapshot(b)]);
+const browser = await chromium.launch({ headless: true, executablePath: BLOG_CHROME_EXECUTABLE || BROWSER_EXECUTABLE });
 try {
-  const before = await snapshot();
-  const context = await browser.newContext();
+  function check(data, slug, reads, homes = 0) {
+    assert.equal(visitors.size, 1, '两个标签和多次刷新应使用同一访客标识');
+    if (slug) assert.equal(data.viewCount, (slug === a ? before : beforeB).viewCount + 1, '同日每篇文章只计一次');
+    assert.equal(data.siteVisitors, before.siteVisitors + 1);
+    assert.equal(data.siteViews, before.siteViews + reads + homes, '累计浏览按当日新增首页浏览和逐篇阅读增长');
+    assert.equal(data.articleViews, before.articleViews + reads, '文章阅读按文章分别去重');
+    assert.equal(data.homeViews, before.homeViews + homes, '阅读文章不会计入首页浏览');
+  }
+  const context = await browser.newContext({ baseURL: target.origin, locale: 'zh-CN' });
+  context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
   const pages = await Promise.all([context.newPage(), context.newPage()]);
-  const visitors = new Set();
-  const visits = new Map();
-  for (const page of pages) {
-    page.on('request', request => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/analytics/visit') {
-        const body = request.postDataJSON();
-        if (body.articleSlug === match[1]) {
-          visitors.add(body.visitorId);
-          visits.set(page, (visits.get(page) || 0) + 1);
-        }
-      }
-    });
-  }
-  await Promise.all(pages.map(page => page.goto(article.href)));
-  for (const page of pages) {
+  const initial = await Promise.all(pages.map((page, i) => visit(page, a, async () => {
+    await page.goto('/articles/' + a + (i ? '/?from=second#reading' : ''));
     await page.bringToFront();
-    await page.locator('.cat-readership').waitFor({ state: 'visible' });
+  })));
+  const start = performance.now();
+  for (const data of initial) check(data, a, 1);
+  check(await snapshot(a), a, 1);
+  assert.equal((await snapshot(b)).viewCount, beforeB.viewCount, '阅读第一篇不应计入第二篇');
+  const first = pages[0];
+  await first.bringToFront();
+  check(await visit(first, a, () => first.reload()), a, 1);
+  check(await visit(first, b, () => first.goto('/articles/' + b)), b, 2);
+  const home = () => visit(first, undefined, () => first.locator('.brand').click());
+  check(await home(), undefined, 2, 1);
+
+  // 真实等待，确保旧的 30 秒去重逻辑会被识别。心跳期间两篇文章的统计不得变化。
+  await wait(Math.max(0, start + 31_000 - performance.now()));
+  for (const slug of [a, b]) {
+    check(await snapshot(slug), slug, 2, 1);
+    check(await visit(first, slug, () => first.goto('/articles/' + slug)), slug, 2, 1);
   }
-  await pages[0].reload();
-  await pages[0].bringToFront();
-  await pages[0].locator('.cat-readership').waitFor({ state: 'visible' });
-  assert.ok(visits.get(pages[0]) >= 2 && visits.get(pages[1]) >= 1, '两个标签和一次刷新均须实际发出阅读请求');
-  assert.equal(visitors.size, 1, '两个标签页首次并发访问和刷新应使用同一访客标识');
-  const after = await snapshot();
-  assert.equal(after.viewCount, before.viewCount + 1);
-  console.log('双标签和刷新通过，阅读次数从 %s 增至 %s。', before.viewCount, after.viewCount);
+  const after = await home();
+  check(after, undefined, 2, 1);
+  check(await get('/analytics/site'), undefined, 2, 1);
+  for (const [attribute, field] of [['visitor-total', 'siteVisitors'], ['view-total', 'siteViews'],
+    ['home-views', 'homeViews'], ['article-views', 'articleViews']]) {
+    const number = first.locator('#home-visitors [data-' + attribute + ']');
+    await number.filter({ hasText: new RegExp('^' + format.format(after[field]) + '$') }).waitFor();
+  }
+  if (QA_OUT) await first.locator('.hero-frame').screenshot({
+    path: join(QA_OUT, 'visitors-after-reading.png'), animations: 'disabled'
+  });
+  assert.equal(reports.size, 8);
+  assert.deepEqual(errors, []);
+  console.log('同日双标签、刷新和交替阅读两篇文章后回首页通过。访客增加一人次，首页浏览一次，文章阅读两次。', { before, after });
 } finally {
   await browser.close();
 }

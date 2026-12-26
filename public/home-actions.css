@@ -1,0 +1,119 @@
+.home-back-top:not([hidden]), [data-home-actions="footer"] .home-back-top {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--green);
+  background: var(--paper);
+  box-shadow: 0 3px 0 #34536011, 0 7px 18px #35506b0d;
+}
+.home-back-top .icon { transform: rotate(-90deg); width: 20px; height: 20px; }
+.home-back-top:hover { background: var(--tint); }
+
+/* Leave the audio element where it was mounted. The two optional actions
+   reserve space above it only while a player or timer is actually present. */
+body:is([data-home-actions="full"], [data-home-actions="compact"]) {
+  --action-right: 16px;
+  --action-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+body[data-home-actions]:has(.radio:not([hidden])) { --player-slot: 62px; }
+body[data-home-actions]:has(#focus-indicator:not([hidden])) { --timer-slot: 60px; }
+[data-home-actions]:not([data-home-actions="footer"]) .radio {
+  --radio-bottom: var(--action-bottom);
+  right: var(--action-right);
+}
+[data-home-actions]:not([data-home-actions="footer"]) .radio-caption { max-width: 73px; }
+[data-home-actions]:not([data-home-actions="footer"]) .home-back-top {
+  position: fixed;
+  z-index: 6;
+  right: var(--action-right);
+  bottom: calc(var(--action-bottom) + var(--player-slot, 0px) + var(--timer-slot, 0px));
+}
+[data-home-actions]:not([data-home-actions="footer"]) #focus-indicator {
+  position: fixed;
+  z-index: 6;
+  right: var(--action-right);
+  bottom: calc(var(--action-bottom) + var(--player-slot, 0px));
+  border: 1px solid var(--line);
+  border-radius: 25px;
+  box-shadow: 0 3px 0 #34536011, 0 7px 18px #35506b0d;
+  background: var(--paper);
+}
+[data-home-actions]:not([data-home-actions="footer"]) #focus-indicator a {
+  min-height: 46px;
+  border-radius: inherit;
+}
+[data-home-actions] #focus-indicator a:hover { background: var(--tint); }
+[data-home-actions]:not([data-home-actions="footer"]) #focus-indicator strong {
+  font: 700 16px/1 ui-monospace, Consolas, monospace;
+  color: var(--red);
+}
+[data-home-actions]:not([data-home-actions="footer"]) #focus-indicator :is(progress, .cat-icon) { display: none; }
+[data-home-actions]:not([data-home-actions="footer"]) #focus-indicator span:last-of-type,
+[data-home-actions="compact"] #focus-indicator [role="status"]:has(+ strong:not(:empty)) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+[data-home-actions]:not([data-home-actions="footer"]) #focus-indicator a::before {
+  content: "";
+  background: url('/assets/pocket-tomato.svg') center / contain no-repeat;
+}
+[data-home-actions="full"] #focus-indicator a { padding: 0 12px; gap: 6px; }
+[data-home-actions="full"] #focus-indicator a::before { width: 29px; height: 26px; }
+[data-home-actions="full"] #focus-indicator [role="status"] {
+  max-width: 64px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+[data-home-actions="compact"] #focus-indicator a {
+  flex-direction: column;
+  min-width: 58px;
+  gap: 2px;
+}
+[data-home-actions="compact"] #focus-indicator a::before { width: 24px; height: 19px; }
+[data-home-actions="compact"] #focus-indicator[data-paused] a::before {
+  width: 11px;
+  height: 13px;
+  border-inline: 4px solid currentColor;
+  background: none;
+}
+[data-home-actions="compact"] .radio :is(.radio-caption, .radio-quick) { display: none; }
+[data-home-actions]:not([data-home-actions="footer"]):has(#radio-panel:not([hidden])) :is(#focus-indicator, .home-back-top) {
+  visibility: hidden;
+}
+
+/* With no usable margin, place the idle player and back button together in
+   a normal row above the signature. Only active playback stays within reach. */
+body[data-home-actions="footer"]:has(> .site-footer:not(.reading-dock)) {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 12px;
+}
+[data-home-actions="footer"] > :is(.site-header, #focus-indicator, main, .site-footer) {
+  width: 100%;
+  min-width: 0;
+}
+[data-home-actions="footer"] .home-back-top { margin-bottom: 20px; }
+/* Keep the player centred in its slot as the threshold is crossed. */
+[data-home-actions="footer"] .home-back-top[hidden] { visibility: hidden; }
+[data-home-actions="footer"] .radio:not(.radio-playing) {
+  position: relative;
+  inset: auto;
+  margin-bottom: 20px;
+}
+[data-home-actions="footer"] .radio:not(.radio-playing) .radio-caption { display: inline-block; }
+body[data-home-actions="footer"] { --scenery-space: clamp(116px, 14vw, 29vh); }
+[data-home-actions="footer"] #radio-panel {
+  position: fixed;
+  bottom: var(--radio-gap);
+  left: 50%;
+  transform: translateX(-50%);
+  max-height: calc(100dvh - var(--site-header-inset, 0px) - 2 * var(--radio-gap));
+}

@@ -1,8 +1,26 @@
-/* Keep the moving scenery below every page, including fixed controls and native dialogs. */
+/* All scenery stays behind the paper, fixed controls and dialogs. */
 body { isolation: isolate; }
 .ambient-sky {
   --hills: url('/assets/postal-hills-sun.svg');
+  --ridges: url('/assets/postal-ridges-sun.svg');
+  --horizon: clamp(108px, 15vw, 32vh);
+  --land-size: max(100%, 720px) var(--horizon);
+  --rail-level: calc(var(--horizon) * .61);
   --cloud: #fffdf3;
+  --blue: #c4e4ed;
+  --mist: #e2efe9;
+  --ground-glow: #f7f1d9;
+  --dusk-top: #826e9c;
+  --dusk-center: #f6a185;
+  --dusk-bottom: #ffe49c;
+  --night: 0;
+  --twilight: 0;
+  --haze: calc(var(--twilight) * 100%);
+  --darkness: calc(var(--night) * 100%);
+  --sky-top: color-mix(in srgb, var(--blue), var(--dusk-top) var(--haze));
+  --sky-center: color-mix(in srgb, var(--mist), var(--dusk-center) var(--haze));
+  --sky-bottom: color-mix(in srgb, var(--ground-glow), var(--dusk-bottom) var(--haze));
+  --night-filter: brightness(calc(1 - var(--night) * .33)) saturate(calc(1 - var(--night) * .18));
   position: fixed;
   z-index: -1;
   inset: 0;
@@ -12,31 +30,64 @@ body { isolation: isolate; }
   pointer-events: none;
   user-select: none;
   background:
-    radial-gradient(#637d7920 .55px, transparent .85px) 0 0 / 8px 8px,
-    linear-gradient(176deg, #c4e4ed, #e2efe9 49%, #f7f1d9 88%);
+    radial-gradient(#637d791f .55px, transparent .85px) 0 0 / 8px 8px,
+    linear-gradient(175deg,
+      color-mix(in srgb, var(--sky-top), #233a61 var(--darkness)),
+      color-mix(in srgb, var(--sky-center), #516e95 var(--darkness)) 50%,
+      color-mix(in srgb, var(--sky-bottom), #a4b5cc var(--darkness)) 86%);
 }
-[data-season="snow"] .ambient-sky {
+.ambient-sky[data-weather="snow"] {
   --hills: url('/assets/postal-hills-snow.svg');
+  --ridges: url('/assets/postal-ridges-snow.svg');
   --cloud: #f4f9fc;
-  background:
-    radial-gradient(#69819a1c .55px, transparent .85px) 0 0 / 8px 8px,
-    linear-gradient(165deg, #c3d9e9, #dfebf5 49%, #edf3f6 82%);
+  --blue: #c3d9e9;
+  --mist: #dfebf5;
+  --ground-glow: #edf3f6;
 }
+.ambient-sky[data-cycle="spring"] { --mist: #edf1ee; --ground-glow: #ffe3d6; }
+.ambient-sky[data-cycle="autumn"] { --blue: #bddce6; --mist: #fcebcf; --ground-glow: #ffda97; }
+.ambient-sky[data-light="dawn"] { --dusk-top: #9bb6d2; --dusk-center: #f4c5c2; --dusk-bottom: #fff0c2; }
+.sky-scene {
+  --horizon: max(148px, min(20vw, 36vh));
+  --land-size: max(100%, 940px) var(--horizon);
+}
+.sky-scene .ambient-sun { top: calc(24% + 29% * var(--twilight)); }
+.sky-scene .ambient-moon { top: max(145px, 23%); right: 12%; }
+.sky-scene .ambient-cloud-west { top: 31%; }
+.sky-scene .ambient-cloud-far { top: 51%; }
 .ambient-sky span { position: absolute; display: block; }
-.ambient-sun {
-  top: 16%;
-  right: 8%;
-  width: clamp(46px, 5.3vw, 92px);
+.ambient-stars {
+  inset: 0;
+  background: url('/assets/ambient-stars.svg') center top / 437px 287px repeat;
+  mask-image: linear-gradient(black 30%, transparent calc(100% - var(--horizon)));
+  opacity: var(--night);
+}
+.ambient-moon, .ambient-sun {
+  top: 17%;
+  right: clamp(10px, (100vw - 1320px) / 4, 10%);
+  width: clamp(40px, 4vw, 78px);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #fff1ad;
-  box-shadow: 0 0 0 7px #fff3c744, 0 0 0 18px #fff4ce29;
 }
+.ambient-moon {
+  opacity: var(--night);
+  background: radial-gradient(circle at 24% 61%, #e3cf9a70 0 8%, transparent 9%),
+    radial-gradient(circle at 42% 77%, #e3cf9a60 0 5%, transparent 6%),
+    radial-gradient(circle at 73% 30%, #e3cf9a55 0 10%, transparent 11%), #fff3c0;
+  box-shadow: 0 0 0 9px #fff6cc14, 0 0 0 20px #fff6cc0c, 0 0 58px #fff2b78c;
+}
+.ambient-sun {
+  opacity: calc(1 - var(--night));
+  top: calc(17% + 47% * var(--twilight));
+  background: #fff1ad;
+  box-shadow: 0 0 0 7px #fff3c744, 0 0 0 18px #fff4ce29, 0 0 55px #fff1a394;
+}
+[data-light="dawn"] .ambient-sun { right: auto; left: 5%; }
 .ambient-cloud {
   width: clamp(92px, 11vw, 184px);
   aspect-ratio: 4.3;
   border-radius: 60% 65% 27% 38% / 90% 100% 35% 48%;
-  color: var(--cloud);
+  color: color-mix(in srgb, color-mix(in srgb, var(--cloud), #ffd1a6 var(--haze)), #7288a8 var(--darkness));
   background: currentColor;
   box-shadow: 0 3px 0 #61877814;
 }
@@ -65,11 +116,78 @@ body { isolation: isolate; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.ambient-landscape { inset: auto 0 0; height: min(31vh, 18vw); background: var(--hills) center bottom / 100% auto no-repeat; }
-.ambient-sky .ambient-snowfall { display: none; inset: 0; }
-[data-season="snow"] .ambient-snowfall { display: block; }
-[data-season="snow"] :is(.ambient-sun, .ambient-plane) { display: none; }
-[data-season="snow"] .ambient-cloud { opacity: .69; }
+.ambient-valley {
+  inset: auto 0 0;
+  height: calc(var(--horizon) * 1.56);
+  background: url('/assets/postal-valley.svg') center bottom / 100% 100% no-repeat;
+  opacity: .67;
+  filter: var(--night-filter);
+}
+.ambient-sky[data-weather="snow"] .ambient-valley { filter: var(--night-filter) hue-rotate(62deg); }
+.ambient-sky[data-cycle="autumn"] .ambient-valley { filter: var(--night-filter) sepia(.67) saturate(1.3); }
+.ambient-landscape, .ambient-bank {
+  inset: auto 0 0;
+  height: var(--horizon);
+  background: var(--hills) center bottom / var(--land-size) no-repeat;
+  filter: var(--night-filter);
+}
+.ambient-bank {
+  background-image: var(--ridges);
+  background-size: 100% 100%;
+}
+.ambient-sky[data-cycle="autumn"] :is(.ambient-bank, .ambient-landscape) {
+  filter: var(--night-filter) sepia(.54) saturate(1.75) hue-rotate(-14deg);
+}
+.ambient-sky[data-light="night"] .ambient-valley { filter: brightness(.65) hue-rotate(56deg) saturate(1.6); opacity: .88; }
+.ambient-sky[data-light="night"] .ambient-bank { filter: brightness(.58) saturate(1.2) hue-rotate(8deg); }
+.ambient-sky[data-light="night"] .ambient-landscape { filter: brightness(.74) saturate(1.15); }
+.ambient-village {
+  bottom: calc(var(--rail-level) + 2px);
+  width: clamp(64px, 6.8vw, 134px);
+  aspect-ratio: 2.1;
+}
+.village-west { left: 2.4%; }
+.village-east { right: 3.4%; transform: scaleX(-1) scale(.8); transform-origin: center bottom; }
+.sky-scene .ambient-village { width: clamp(76px, 9vw, 155px); }
+.sky-scene .village-west { left: 9%; }
+.sky-scene .village-east { right: 10%; }
+.ambient-cottage { left: 0; bottom: 0; width: 48%; aspect-ratio: 74 / 56; }
+.ambient-cottage + .ambient-cottage { left: 40%; width: 60%; }
+.ambient-cottage::before, .ambient-cottage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/assets/ambient-house.svg') center bottom / contain no-repeat;
+  filter: var(--night-filter);
+}
+.ambient-cottage::after {
+  background-image: url('/assets/ambient-windows.svg');
+  filter: drop-shadow(0 0 3px #ffbe4e);
+  opacity: max(var(--night), var(--twilight));
+}
+.ambient-snowfall { inset: 0; }
+.ambient-sky[data-weather="snow"] .ambient-cloud { opacity: .69; }
+.ambient-sky:is([data-weather="snow"], [data-light="night"]) .ambient-plane { display: none; }
+.ambient-sky[data-weather="snow"] .ambient-sun { display: none; }
+.ambient-trail {
+  width: clamp(105px, 10.5vw, 190px);
+  height: calc(var(--horizon) * .24);
+  bottom: calc(var(--horizon) * .055);
+  left: .6vw;
+  transform: rotate(12deg);
+}
+.trail-right { left: auto; right: .6vw; transform: scaleX(-1) rotate(12deg); }
+.ambient-paw {
+  width: 8%;
+  aspect-ratio: 1.12;
+  left: calc(var(--step) * 12%);
+  bottom: calc(12% + 4% * var(--step));
+  background: url('/assets/ambient-paw.svg') center / contain no-repeat;
+  transform: rotate(70deg);
+  opacity: .78;
+}
+.ambient-paw:nth-child(odd) { bottom: calc(32% + 4% * var(--step)); transform: rotate(56deg); }
+.ambient-sky[data-light="night"] .ambient-paw { filter: brightness(.55) saturate(1.25); }
 .ambient-flake {
   top: var(--still-y);
   left: var(--x);
@@ -100,13 +218,25 @@ season-switch { align-items: center; gap: 3px; }
 .ambient-toggle:hover:enabled { background: var(--tint); }
 .ambient-toggle:disabled { opacity: .55; cursor: default; }
 
+/* Standalone navigation and captions need paper on darker skies. */
+body:has(> postal-sky:not([data-light="day"])) :is(.cat-count, .cat-pager > span, .album-index, .dc-total, .dc-group-day,
+  .focus-page > .cat-crumb, .future-page > .cat-crumb, .loading-page, .st-check) {
+  background: var(--paper);
+  box-shadow: 0 0 0 5px var(--paper);
+  border-radius: 5px;
+  width: fit-content;
+  max-width: 100%;
+}
+
 @media (max-width: 700px) {
-  .ambient-sun { top: 112px; right: 4%; width: 43px; }
+  .ambient-moon, .ambient-sun { right: 4%; width: 43px; }
   .ambient-cloud-west { top: 150px; left: -25px; --drift: 36px; }
   .ambient-cloud-east { top: 49%; right: -62px; --drift: -24px; }
   .ambient-cloud-far { left: -17px; top: 72%; --drift: 26px; }
   .ambient-plane { left: -5px; top: 36%; }
-  .ambient-landscape { height: 90px; background-size: max(100%, 580px) auto; background-position: 9% bottom; }
+  .ambient-landscape { background-position: 0 bottom; }
+  .ambient-trail { bottom: 6px; }
+  .sky-scene .ambient-valley { background-size: max(100%, 660px) 100%; }
   .ambient-flake:nth-child(n+15) { display: none; }
   /* Give the opening of the letter a little sky; its text stays on solid paper. */
   .reading-page { margin-top: 48px; }
@@ -120,6 +250,14 @@ season-switch { align-items: center; gap: 3px; }
   .ambient-cloud { animation: sky-cloud var(--period) ease-in-out var(--offset) infinite alternate; }
   .ambient-plane { animation: sky-flight 20s ease-in-out -3s infinite; }
   .ambient-flake { top: 0; animation: sky-snow var(--fall) linear var(--phase) infinite; }
+  .ambient-paw {
+    animation: sky-step 34s ease-in-out calc(var(--step) * .35s + 1s) infinite both;
+  }
+  .trail-right .ambient-paw { animation-delay: calc(var(--step) * .35s + 18s); }
+  @keyframes sky-step {
+    0%, 28%, 100% { opacity: 0; }
+    1%, 13% { opacity: .9; }
+  }
   @keyframes sky-cloud { from { transform: translateX(0); } to { transform: translateX(var(--drift)); } }
   @keyframes sky-flight {
     0%, 100% { transform: translate(-45px,18px) rotate(11deg); opacity: 0; }
@@ -133,8 +271,9 @@ season-switch { align-items: center; gap: 3px; }
     to { transform: translate(0,102vh) rotate(63deg); }
   }
 }
-:is([data-ambient-motion="paused"], [data-sky-hidden]) :is(.ambient-cloud, .ambient-plane, .ambient-flake),
+:is([data-ambient-motion="paused"], [data-sky-hidden]) .ambient-sky *,
+body:has(.sky-window[open]) postal-sky.ambient-sky *,
 :is([data-ambient-motion="paused"], [data-sky-hidden]) .hero-picture::before { animation-play-state: paused; }
 @media (forced-colors: active), print {
-  .ambient-sky, .ambient-toggle { display: none; }
+  .ambient-sky, .ambient-toggle, .sky-open { display: none; }
 }

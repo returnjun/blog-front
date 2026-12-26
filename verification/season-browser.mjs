@@ -4,11 +4,14 @@ import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
 // Run against the real site with Playwright installed, using a fresh browser profile.
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 const root = fileURLToPath(new URL('../', import.meta.url));
-const output = name => fileURLToPath(new URL(name, import.meta.url));
+const output = name => process.env.QA_OUT ? join(process.env.QA_OUT, name) : fileURLToPath(new URL(name, import.meta.url));
+if (process.env.QA_OUT) await mkdir(process.env.QA_OUT, { recursive: true });
 let server;
 let browser;
 try {

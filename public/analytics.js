@@ -29,12 +29,28 @@ function visitorId() {
   }).catch(() => null); // 第一方存储不可用时仅读取公开快照。
 }
 
+// 只取已呈现的公开页面路径，不上报搜索词、筛选条件和页内锚点。
+function publicPagePath() {
+  const path = decodeURIComponent(location.pathname).replace(/\/$/, '') || '/';
+  if (path === '/index.html') return '/';
+  if (path === '/articles/about') return '/about';
+  return path;
+}
+
 /** 仅在公开内容已呈现后调用。退出当前路由时取消请求、计时器和监听。 */
 export function trackPublicPage(signal, { slug, articleStats } = {}) {
   if (signal.aborted) return;
+  const pagePath = publicPagePath();
   const footer = document.getElementById('site-online');
   const visitors = document.getElementById('home-visitors');
-  let needsVisit = Boolean(slug);
+  const totals = visitors && [
+    ['siteVisitors', visitors.querySelector('[data-visitor-total]')],
+    ['siteViews', visitors.querySelector('[data-view-total]')],
+    ['homeViews', visitors.querySelector('[data-home-views]')],
+    ['articleViews', visitors.querySelector('[data-article-views]')]
+  ];
+  let needsVisit = true;
+  let pageViewId;
   let busy = false;
   let timer;
   function clear() {
@@ -50,9 +66,12 @@ export function trackPublicPage(signal, { slug, articleStats } = {}) {
     try {
       const id = await visitorId();
       if (signal.aborted || document.visibilityState !== 'visible') return;
+      // 同一页面在首次请求未确认时沿用原编号。刷新或进入另一个页面才创建新编号。
+      if (id && needsVisit) pageViewId ??= newId();
       const result = id
         ? await api('/analytics/' + (needsVisit ? 'visit' : 'heartbeat'), {
-          method: 'POST', body: { visitorId: id, articleSlug: slug }, signal
+          method: 'POST', signal,
+          body: { visitorId: id, articleSlug: slug, ...(needsVisit ? { pageViewId, pagePath } : {}) }
         })
         : await api(slug ? '/analytics/articles/' + encodeURIComponent(slug) : '/analytics/site', { signal });
       if (signal.aborted) return;
@@ -60,8 +79,18 @@ export function trackPublicPage(signal, { slug, articleStats } = {}) {
       footer.textContent = '全站在线 ' + number.format(result.siteOnline) + ' 人';
       footer.hidden = false;
       if (visitors) {
-        visitors.hidden = !Number.isSafeInteger(result.siteVisitors) || result.siteVisitors < 0;
-        if (!visitors.hidden) visitors.querySelector('[data-visitor-total]').textContent = number.format(result.siteVisitors);
+        let visible = false;
+        for (const [key, node] of totals) {
+          if (!node) continue;
+          const value = result[key];
+          const valid = Number.isSafeInteger(value) && value >= 0;
+          node.closest('.home-stat').hidden = !valid;
+          if (valid) {
+            node.textContent = number.format(value);
+            visible = true;
+          }
+        }
+        visitors.hidden = !visible;
       }
       if (articleStats) {
         articleStats.textContent = '阅读 ' + number.format(result.viewCount) + ' 次 · 本文在线 ' + number.format(result.articleOnline) + ' 人';

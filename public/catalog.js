@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { applyPageHead, articlePath } from './seo-meta.js';
 import {
   sections, articleTypes, stages, node, icon, link, pageUrl, crumb,
   itemTitle, media, itemMeta, tags, formatFor
@@ -159,7 +160,10 @@ async function list(view, section, url, settings, signal, navigate) {
   try {
     result = await api('/' + section + '?' + args, { signal });
   } catch (error) {
-    if (!signal?.aborted) loading.replaceWith(errorPanel(error, section, navigate));
+    if (!signal?.aborted) {
+      applyPageHead(settings, null, error.status === 400 ? 404 : 503);
+      loading.replaceWith(errorPanel(error, section, navigate));
+    }
     return;
   }
   if (signal?.aborted) return;
@@ -167,6 +171,7 @@ async function list(view, section, url, settings, signal, navigate) {
   const { items, total } = result;
   const name = sections[section].name;
   const last = Math.max(1, Math.ceil(total / size));
+  applyPageHead(settings, null, page > last ? 404 : 200);
   if (items.length) {
     const count = node('p', 'cat-count', section === 'tools' ? '更多工具 · ' + total + ' 项' : '共 ' + total + ' ' + (section === 'articles' ? '篇' : '项') + name);
     const grid = node('div', 'cat-grid');
@@ -181,10 +186,10 @@ async function list(view, section, url, settings, signal, navigate) {
     view.append(statusPanel('暂无公开' + name, null, link('回到首页', '/', 'cat-button'), sections[section].mark));
   }
   if (last > 1 && page <= last) view.append(pager(section, params, page, last));
-  trackPublicPage(signal);
+  if (page <= last) trackPublicPage(signal);
 }
 
-async function detail(view, section, slug, about, settings, signal, navigate) {
+async function detail(root, view, section, slug, about, settings, signal, navigate) {
   const [item, { renderArticleLetter }] = await Promise.all([
     api('/' + section + '/' + encodeURIComponent(slug), { signal }),
     import('./article-presentation.js')
@@ -194,9 +199,11 @@ async function detail(view, section, slug, about, settings, signal, navigate) {
   const articleStats = section === 'articles' && !about && item.articleType !== 'PAGE' ? node('span', 'cat-readership') : null;
   if (articleStats) {
     articleStats.hidden = true;
-    articleStats.title = '阅读量按浏览器在 30 分钟内去重；本文在线为最近 90 秒的活跃访客';
+    articleStats.title = '按站点时区统计，同一浏览器每天阅读本文只计 1 次。本文在线为最近 90 秒的活跃访客。';
   }
   const article = renderArticleLetter(item, { section, about, settings, readership: articleStats });
+  // 首次直达时，在交互正文准备好之前保留服务端返回的文章，避免先清空再显示。
+  root.replaceChildren(view);
   if (article.classList.contains('reading-letter')) {
     view.classList.add('reading-page');
     const layout = node('div', 'reading-layout');
@@ -207,7 +214,15 @@ async function detail(view, section, slug, about, settings, signal, navigate) {
     view.replaceChildren(article);
   }
   trackPublicPage(signal, articleStats ? { slug: item.slug, articleStats } : undefined);
-  document.title = itemTitle(item) + (settings?.site_name ? ' · ' + settings.site_name : '');
+  applyPageHead(settings, item);
+  try {
+    await extras(view, section, about, item, signal, navigate);
+  } catch {
+    if (!signal.aborted) view.append(node('p', 'cat-status', about ? '暂时无法读取创作足迹。' : '评论暂时无法加载。'));
+  }
+}
+
+async function extras(view, section, about, item, signal, navigate) {
   if (about) {
     view.dataset.section = 'about';
     const { mountPublicActivity, albumInvitation } = await import('./postcards.js');
@@ -229,25 +244,43 @@ export async function renderCatalog(root, { url, settings, signal, navigate }) {
   const about = pathname === '/about';
   const match = pathname.match(/^\/(articles|projects)(?:\/([^/]+))?$|^\/(tools)$|^\/catalog\/(tools)\/([^/]+)$/);
   const view = node('div', 'wrap cat-page');
-  root.replaceChildren(view);
   if (!match && !about) {
+    root.replaceChildren(view);
+    applyPageHead(settings, null, 404);
     view.append(statusPanel('找不到这个页面', '', link('返回首页', '/', 'cat-button')));
     return;
   }
   const section = about ? 'articles' : (match[1] || match[3] || match[4]);
   const slug = about ? 'about' : (match[2] || match[5]);
+  const hasArticle = slug && root.querySelector('article.cat-letter');
+  if (!hasArticle) root.replaceChildren(view);
   view.dataset.section = about ? 'about' : section;
   const label = about ? '关于我' : sections[section].title;
-  document.title = label + (settings?.site_name ? ' · ' + settings.site_name : '');
   const loading = node('p', 'cat-loading', '正在读取' + label + '…');
   loading.setAttribute('role', 'status');
   if (!slug) view.append(banner(section, settings));
   if (!slug && section === 'tools') view.append(document.querySelector('#pocket-template').content.cloneNode(true));
   view.append(loading);
   try {
-    if (slug) await detail(view, section, decodeURIComponent(slug), about, settings, signal, navigate);
+    if (slug) await detail(root, view, section, decodeURIComponent(slug), about, settings, signal, navigate);
     else await list(view, section, url, settings, signal, navigate);
   } catch (error) {
-    if (!signal?.aborted) view.replaceChildren(crumb(label), errorPanel(error, section, navigate));
+    if (signal.aborted) return;
+    if (hasArticle && !error.status) {
+      root.append(node('p', 'cat-status', '文章已载入，互动功能暂时无法使用。'));
+      return;
+    }
+    if (section === 'articles' && slug && error.status === 404) {
+      const target = await api('/seo/redirects/' + encodeURIComponent(slug), { signal }).catch(() => null);
+      if (signal.aborted) return;
+      if (target?.slug && target.slug !== slug) {
+        const next = articlePath(target.slug) + url.search + url.hash;
+        history.replaceState(null, '', next);
+        return navigate(next, false);
+      }
+    }
+    applyPageHead(settings, null, [400, 404].includes(error.status) ? 404 : 503);
+    view.replaceChildren(crumb(label), errorPanel(error, section, navigate));
+    root.replaceChildren(view);
   }
 }

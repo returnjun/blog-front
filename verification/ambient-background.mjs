@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
 // Use the running blog and its real public article API, in a fresh browser profile.
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
@@ -11,7 +13,9 @@ async function get(path, origin = base) {
   assert.equal(response.status, 200, path);
   return (await response.json()).data;
 }
-const articles = (await get('/articles?page=1&pageSize=100')).items;
+const output = process.env.QA_OUT || fileURLToPath(new URL('.', import.meta.url));
+await mkdir(output, { recursive: true });
+const articles = (await get('/articles?page=1&size=100')).items;
 const target = articles.find(a => a.title.includes('香山看红叶')) || articles[0];
 assert.ok(target, '需要至少一篇公开文章');
 const path = '/articles/' + encodeURIComponent(target.slug);
@@ -26,7 +30,7 @@ try {
   context.on('weberror', error => errors.push(String(error.error())));
   const page = await context.newPage();
   const settle = p => p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const capture = name => page.screenshot({ path: fileURLToPath(new URL('ambient-' + name + '.jpg', import.meta.url)), type: 'jpeg', quality: 92 });
+  const capture = name => page.screenshot({ path: join(output, 'ambient-' + name + '.jpg'), type: 'jpeg', quality: 92 });
   const sky = page.locator('.ambient-sky');
   const toggle = p => p.getByRole('button', { name: '背景动态', exact: true });
   async function expectState(p, season, playing) {
@@ -34,6 +38,9 @@ try {
     await p.locator('.ambient-landscape').waitFor({ state: 'attached' });
     await settle(p);
     assert.equal(await p.locator('.ambient-sky').count(), 1);
+    assert.equal(await p.locator('postal-sky').getAttribute('data-weather'), season);
+    assert.equal(await p.locator('postal-sky .ambient-snowfall').count(), season === 'snow' ? 1 : 0);
+    assert.equal(await p.locator('postal-sky .ambient-paw').count(), season === 'snow' ? 16 : 0);
     assert.equal(await toggle(p).getAttribute('aria-pressed'), String(playing));
     assert.equal(await p.locator('.ambient-sky').getAttribute('aria-hidden'), 'true');
     const styles = await p.locator('.ambient-sky').evaluate(el => {

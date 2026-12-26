@@ -1,4 +1,6 @@
 .time-train {
+  display: flex;
+  flex-direction: column;
   --train-ink: #493e32;
   --train-steam: #cfceb8;
   --train-track: #78947c;
@@ -19,14 +21,12 @@
   --train-paint: #d15d66;
   --train-ticket: #e4f1f6;
 }
-.time-train .panel-title h2 { font-size: clamp(18px, 8cqi, 23px); }
-.time-train .section-icon .cat-icon { width: 20px; height: 20px; }
 .time-train .panel-head time {
   color: var(--quiet);
   font: bold 14px/1.2 "Courier New", monospace;
   letter-spacing: .05em;
 }
-.train-lines { display: grid; gap: 9px; margin: 15px 0 17px; }
+.train-lines { display: grid; flex-grow: 1; gap: 12px; margin: 15px 0 17px; }
 .train-journey {
   display: grid;
   align-items: center;
@@ -109,5 +109,4 @@
 }
 @media (max-width: 700px) {
   .time-train { padding: 17px; }
-  .time-train .panel-title h2 { font-size: 20px; }
 }

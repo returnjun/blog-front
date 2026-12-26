@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 44" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#ffd48b"/>
+      <stop offset="1" stop-color="#fff6c6"/>
+    </linearGradient>
+    <g id="wheel">
+      <circle r="4.6" fill="#344857"/>
+      <circle r="2.5" fill="#789399"/>
+      <circle r="1.1" fill="#ffdfad"/>
+    </g>
+    <g id="pane">
+      <rect width="9" height="10.5" rx="1.7" fill="url(#glass)" stroke="#4e7278" stroke-width="1.2"/>
+      <path fill="#fff8d5" d="M1 2Q1 1 2 1H6L1 7Z"/>
+    </g>
+    <g id="coach">
+      <path fill="#405967" d="M7 32H62V39H7Z"/>
+      <use href="#wheel" x="13" y="39"/>
+      <use href="#wheel" x="23" y="39"/>
+      <use href="#wheel" x="46" y="39"/>
+      <use href="#wheel" x="56" y="39"/>
+      <rect x="3" y="10" width="63" height="25" rx="3" fill="#528085" stroke="#405d6a" stroke-width="1.4"/>
+      <path fill="#f9e4b8" d="M4 12H65V26H4Z"/>
+      <path fill="#dc835e" d="M4 26H65V29H4Z"/>
+      <use href="#pane" x="7" y="14"/>
+      <use href="#pane" x="18.5" y="14"/>
+      <use href="#pane" x="30" y="14"/>
+      <use href="#pane" x="41.5" y="14"/>
+      <use href="#pane" x="53" y="14"/>
+      <path fill="#425d6e" d="M1 12Q0 6 8 6H61Q68 6 68 12Z"/>
+      <path fill="none" stroke="#79969f" stroke-width="2" d="M5 8.8Q7 7.5 10 7.8H59"/>
+      <path stroke="#fae7bf" stroke-width="1.5" d="M31 31.6H38"/>
+    </g>
+    <g id="driver">
+      <circle r="8.8" fill="#344857"/>
+      <circle r="6.2" fill="#b85a48" stroke="#f4b376" stroke-width="1.4"/>
+      <path stroke="#e68d5d" stroke-width="1.2" d="M-5 0H5M0-5V5M-4-4 4 4M4-4-4 4"/>
+      <circle r="2.1" fill="#ffe8b7"/>
+    </g>
+  </defs>
+
+  <path stroke="#415867" stroke-width="4" d="M1 33H150"/>
+  <use href="#coach"/>
+  <use href="#coach" x="70"/>
+  <path fill="#dd6951" d="M1 26H5V31H1Z"/>
+
+  <path fill="#d66a50" stroke="#8f5948" stroke-width="1.5" d="M144 31V7H174V31Z"/>
+  <path fill="#f19661" d="M145 8H173V24H145Z"/>
+  <use href="#pane" x="148.5" y="11"/>
+  <use href="#pane" x="160.5" y="11"/>
+  <path fill="#374f61" d="M140 8Q140 2 149 2H168Q177 2 178 8Z"/>
+  <path stroke="#739198" stroke-width="2" d="M145 5Q154 3 171 4.5"/>
+  <path fill="#f3b168" stroke="#966251" stroke-width="1.5" d="M178 19V13C178 5 189 5 189 13V19Z"/>
+  <path fill="#415965" d="M199 19V10L195 5V1H213V5L209 10V19Z"/>
+  <path stroke="#f0bc77" stroke-width="2" d="M196 5H212M200 11H208"/>
+  <rect x="170" y="15" width="49" height="15" rx="5" fill="#4d7880" stroke="#344e61" stroke-width="1.7"/>
+  <path stroke="#90b1ac" stroke-width="2" d="M176 18H211"/>
+  <path stroke="#f1b36c" stroke-width="3" d="M176 15V28M195 15V28M212 15V28"/>
+  <path fill="#405768" d="M215 13Q222 14 222 22Q222 30 215 30Z"/>
+  <circle cx="221" cy="19" r="3.8" fill="#fff3ae" stroke="#df9054" stroke-width="1.5"/>
+  <path fill="#b74f40" d="M141 28H222L229 42H224L216 36H141Z"/>
+  <path stroke="#f8ac75" stroke-width="3" d="M144 29H221"/>
+  <path fill="#405766" d="M142 31H216V37H142Z"/>
+  <use href="#wheel" x="197" y="39"/>
+  <use href="#wheel" x="210" y="39"/>
+  <use href="#driver" x="155" y="35"/>
+  <use href="#driver" x="177" y="35"/>
+  <path d="M154 36L177 36L189 33" fill="none" stroke="#fce5ad" stroke-width="2.7"/>
+</svg>

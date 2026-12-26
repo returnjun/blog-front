@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="/article-reading.css">
   <link rel="stylesheet" href="/article-reading-tools.css">
   <link rel="stylesheet" href="/season.css">
+  <link rel="stylesheet" href="/ambient-rail.css">
+  <link rel="stylesheet" href="/ambient-seasons.css">
   <link rel="stylesheet" href="/ambient-sky.css">
   <link rel="stylesheet" href="/music-player.css">
   <link rel="stylesheet" href="/decisions.css">
@@ -24,7 +26,7 @@
   <link rel="stylesheet" href="/focus-clock.css">
   <link rel="stylesheet" href="/pocket.css">
   <link rel="stylesheet" href="/future-letter.css">
-  <script defer src="/ambient-sky.js"></script>
+  <link rel="stylesheet" href="/home-actions.css">
   <script type="module" src="/app.js"></script>
   <script type="module" src="/music-player.js"></script>
 </head>
@@ -57,6 +59,9 @@
   </header>
   <div id="focus-indicator" hidden></div>
   <main id="main" tabindex="-1"></main>
+  <button type="button" class="home-back-top" aria-label="返回顶部" title="返回顶部" hidden>
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"/></svg>
+  </button>
   <aside class="radio" aria-label="春日部电台" hidden>
     <audio preload="none"></audio>
     <div class="radio-mini">
@@ -193,16 +198,63 @@
           </div>
         </div>
         <div class="hero-caption">
-          <span><svg class="icon"><use href="/icons.svg#train"/></svg>春日部站<i class="track"></i><svg class="icon"><use href="/icons.svg#mail"/></svg>你的信箱</span>
-          <div id="home-visitors" title="从启用统计起，按浏览器去重，重复到访只计一次" hidden>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 5a3.5 3.5 0 0 1 0 6.5M18 14a7 7 0 0 1 4 6"/>
-            </svg>
-            <span>累计访客</span> <strong data-visitor-total></strong> 人
+          <button class="sky-open" type="button" aria-haspopup="dialog" aria-label="查看四季风景">
+            <svg class="icon"><use href="/icons.svg#train"/></svg><span>春日部站</span><i class="track"></i>
+            四季风景<svg class="icon"><use href="/icons.svg#chevron"/></svg>
+          </button>
+          <div id="home-visitors" role="group" aria-label="全站访问统计" hidden>
+            <span class="home-stat" title="按站点时区统计。同一浏览器每天在全站只计 1 人次。">
+              <span class="stat-label">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 5a3.5 3.5 0 0 1 0 6.5M18 14a7 7 0 0 1 4 6"/>
+                </svg>
+                累计访客
+              </span>
+              <span><strong data-visitor-total></strong> 人次</span>
+            </span>
+            <span class="home-stat" title="累计浏览 = 首页浏览 + 文章阅读。">
+              <span class="stat-label">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3.2"/>
+                </svg>
+                累计浏览
+              </span>
+              <span><strong data-view-total></strong> 次</span>
+            </span>
+            <span class="home-stat" title="从启用按天统计起，同一浏览器每天打开首页只计 1 次。">
+              <span class="stat-label"><svg class="icon" aria-hidden="true"><use href="/icons.svg#home"/></svg>首页浏览</span>
+              <span><strong data-home-views></strong> 次</span>
+            </span>
+            <span class="home-stat" title="所有文章的累计阅读量，含历史阅读。同一浏览器每天每篇只计 1 次。">
+              <span class="stat-label"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book"/></svg>文章阅读</span>
+              <span><strong data-article-views></strong> 次</span>
+            </span>
           </div>
           <span class="airmark" lang="en">KASUKABE <i></i> AIR POST</span>
         </div>
       </section>
+      <dialog class="sky-window" aria-label="春日部四季风景">
+        <div class="sky-scene" aria-hidden="true" inert></div>
+        <form method="dialog" class="sky-ticket">
+          <header>
+            <strong><svg class="icon" aria-hidden="true"><use href="/icons.svg#train"/></svg>春日部站 · 四季风景</strong>
+            <button aria-label="关闭风景" autofocus><svg class="icon"><use href="/icons.svg#close"/></svg></button>
+          </header>
+          <fieldset aria-label="季节风景">
+            <label><input type="radio" name="cycle" value="spring">春樱</label>
+            <label><input type="radio" name="cycle" value="summer">夏萤</label>
+            <label><input type="radio" name="cycle" value="autumn">秋叶</label>
+            <label><input type="radio" name="cycle" value="winter">冬晴</label>
+            <label><input type="radio" name="cycle" value="snow">冬雪</label>
+          </fieldset>
+          <select aria-label="风景时段">
+            <option value="dawn">清晨</option>
+            <option value="day">白天</option>
+            <option value="dusk">日落</option>
+            <option value="night">夜晚</option>
+          </select>
+        </form>
+      </dialog>
       <nav class="destinations" aria-label="选择要逛的栏目">
         <a href="/articles" class="ticket ticket-letter">
           <span class="stamp-art"><i></i></span>
@@ -226,30 +278,21 @@
         </a>
       </nav>
       <div class="home-columns">
-        <div class="home-letters">
         <section class="inbox paper-panel" aria-labelledby="inbox-heading">
           <header class="panel-head">
             <div class="panel-title"><span class="section-icon"><svg class="icon"><use href="/icons.svg#mail"/></svg></span><h2 id="inbox-heading">最新来信</h2></div>
+            <div class="mail-tabs" role="group" aria-label="按文章类型查看最新来信">
+              <button type="button" data-type="" aria-pressed="true">全部</button>
+              <button type="button" data-type="TECH" aria-pressed="false">技术</button>
+              <button type="button" data-type="LIFE" aria-pressed="false">生活</button>
+              <button type="button" data-type="DIARY" aria-pressed="false">日记</button>
+            </div>
             <a href="/articles" class="text-link">全部文章<svg class="icon"><use href="/icons.svg#arrow"/></svg></a>
           </header>
-          <div class="mail-tabs" role="group" aria-label="按文章类型查看最新来信">
-            <button type="button" data-type="" aria-pressed="true">全部</button>
-            <button type="button" data-type="TECH" aria-pressed="false">技术</button>
-            <button type="button" data-type="LIFE" aria-pressed="false">生活</button>
-            <button type="button" data-type="DIARY" aria-pressed="false">日记</button>
-          </div>
           <div class="letter-list" aria-live="polite" aria-busy="true">正在收取来信…</div>
+          <div class="inbox-error" role="alert"></div>
         </section>
-        <section class="home-albums paper-panel" aria-label="光影相册"></section>
-        <section class="home-pocket paper-panel" aria-label="工具口袋">
-          <header class="panel-head">
-            <div class="panel-title"><span class="section-icon"><svg class="icon"><use href="/icons.svg#grid"/></svg></span><h2>工具口袋</h2></div>
-            <a href="/tools" class="text-link">全部工具<svg class="icon"><use href="/icons.svg#arrow"/></svg></a>
-          </header>
-        </section>
-        </div>
-        <aside class="home-side" aria-label="到访信息与创作足迹">
-          <section class="weather-card paper-panel" aria-label="当地天气"></section>
+        <aside class="home-today" aria-label="今日邮戳与天气">
           <section class="daily paper-panel">
             <header class="panel-head"><div class="panel-title"><span class="section-icon"><svg class="icon"><use href="/icons.svg#stamp"/></svg></span><h2>今日邮戳</h2></div></header>
             <div class="daily-body">
@@ -259,12 +302,36 @@
             <button type="button" class="stamp-button"><svg class="icon"><use href="/icons.svg#stamp"/></svg><span>盖个到访戳</span></button>
             <span class="stamp-feedback" role="status"></span>
           </section>
+          <section class="weather-card paper-panel" aria-label="当地天气"></section>
+        </aside>
+        <section class="home-albums paper-panel" aria-label="光影相册"></section>
+        <section class="home-pocket paper-panel" aria-label="工具口袋">
+          <header class="panel-head">
+            <div class="panel-title"><span class="section-icon"><svg class="icon"><use href="/icons.svg#grid"/></svg></span><h2>工具口袋</h2></div>
+            <a href="/tools" class="text-link">全部工具<svg class="icon"><use href="/icons.svg#arrow"/></svg></a>
+          </header>
+        </section>
+        <div class="home-journal">
           <section class="time-train paper-panel" aria-label="春日部时间列车"></section>
           <section class="public-activity paper-panel" aria-label="创作足迹"></section>
-        </aside>
+        </div>
+        <section class="home-friends paper-panel" aria-labelledby="friends-title" hidden>
+          <header class="panel-head">
+            <div class="panel-title"><span class="section-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg></span><h2 id="friends-title">友情链接</h2></div>
+            <svg class="friend-postmark" aria-hidden="true" viewBox="0 0 84 42" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
+              <path stroke-dasharray="2 4" d="M2 27q24 9 21-4c-2-8-17 4-3 9q10 4 23-9"/>
+              <g transform="rotate(-12 62 20)">
+                <rect x="45" y="8" width="34" height="24" rx="2" fill="var(--field)"/>
+                <path d="m46 31 13-12m19 12L65 19M46 9l16 13L78 9"/>
+                <path fill="var(--red)" stroke="none" d="M62 18c-4-5-10 1 0 7 10-6 4-12 0-7"/>
+              </g>
+            </svg>
+          </header>
+          <div class="friend-body" aria-busy="true">正在读取友链…</div>
+        </section>
       </div>
     </div>
   </template>
-  <noscript><p>请开启 JavaScript，以查看文章、作品和工具。</p></noscript>
+  <noscript><p>如需发表评论或使用互动工具，请开启 JavaScript。</p></noscript>
 </body>
 </html>

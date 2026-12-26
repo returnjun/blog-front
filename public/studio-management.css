@@ -50,8 +50,51 @@
 .mg-thumb { position: relative; overflow: hidden; display: grid; place-items: center; width: 50px; height: 50px; border: 1px solid var(--st-soft-line); border-radius: 8px; background: var(--st-soft); color: var(--quiet); font: bold .67rem Georgia,serif; }
 .mg-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--st-control); }
 .mg-pager { justify-content: center; margin-top: 19px; }
+.mg-friend-empty {
+  text-align: center;
+  padding-block: clamp(38px, 6vw, 74px);
+  background: radial-gradient(var(--st-tint) 1px, transparent 1.3px) center / 10px 10px, var(--paper);
+}
+.mg-friend-empty::before {
+  content: "";
+  display: block;
+  margin: 0 auto 20px;
+  width: 66px;
+  height: 78px;
+  background: url('/assets/mailbox.svg') center / contain no-repeat;
+  transform: rotate(-5deg);
+}
+.mg-friend-empty p { margin-top: 7px; text-wrap: balance; }
+.mg-friend-empty a { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
+.mg-friend-summary { gap: 4px 12px; padding-bottom: 16px; }
+.mg-friend-summary h2 { margin-bottom: 0; }
+.mg-friend-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 12px 22px;
+  padding-block: 19px;
+  border-top: 1px dashed var(--line);
+}
+.mg-friend-row:last-child { padding-bottom: 0; }
+.mg-friend-row .mg-meta { white-space: pre-line; }
+.mg-friend-url {
+  display: inline-block;
+  margin-top: 3px;
+  color: var(--green);
+  font-size: .9rem;
+  text-underline-offset: 3px;
+}
+.mg-friend-url:hover { text-decoration: underline; }
+.mg-friend-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 18px; }
+.mg-friend-form .mg-field:has(textarea), .mg-friend-form .mg-actions { grid-column: 1 / -1; }
+.mg-friend-form .mg-actions { justify-content: flex-end; border-top: 1px dashed var(--line); padding-top: 18px; }
+.mg-friend-show { display: flex; align-items: center; gap: 8px; cursor: pointer; justify-self: start; }
+.mg-friend-show input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); }
 @media (max-width: 650px) {
   .mg-media-row .mg-actions { grid-column: 1/-1; }
   .mg-upload, .mg-setting { grid-template-columns: 1fr; gap: 10px; }
   .mg-upload > button, .mg-setting > button { justify-self: start; margin-top: 0; }
+  .mg-friend-row, .mg-friend-form { grid-template-columns: minmax(0, 1fr); }
+  .mg-friend-form .mg-actions .st-btn, .mg-friend-row .st-btn { flex: 1; padding-inline: 6px; }
 }

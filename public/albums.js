@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { applyPageHead } from './seo-meta.js';
 import { node, icon, link } from './catalog-elements.js';
 import { albumImage, photoButton, previewAlbum, previewPrints } from './album-photos.js';
 import { trackPublicPage } from './analytics.js';
@@ -6,7 +7,7 @@ import { trackPublicPage } from './analytics.js';
 function albumCard(album) {
   const a = link('', '/albums/' + album.id, 'album-card paper-panel');
   const cover = node('div', 'album-cover');
-  if (album.coverMediaId) cover.append(albumImage(album.id, album.coverMediaId, ''));
+  if (album.coverMediaId) cover.append(albumImage(album.id, album.coverMediaId, album.title + '相册封面'));
   else cover.classList.add('blank-cover');
   const label = node('div', 'album-card-label');
   const count = node('span', '', album.photoCount + ' 张');
@@ -69,7 +70,7 @@ export async function renderAlbums(root, { url, signal, settings }) {
       heading.append(node('h2', '', id ? '相册照片' : '全部相册'),
         node('span', '', id ? items.length + ' 张照片' : items.length + ' 本相册'));
       view.replaceChildren(banner(id ? data : null), heading);
-      document.title = (id ? data.title : '光影相册') + ' · ' + site;
+      applyPageHead(settings, id ? data : null);
       if (items.length) {
         const grid = node('div', id ? 'album-photos' : 'album-grid');
         if (id) items.forEach((_, index) => grid.append(photoButton(view, data, index, signal)));
@@ -85,6 +86,7 @@ export async function renderAlbums(root, { url, signal, settings }) {
       trackPublicPage(signal);
     } catch (error) {
       if (signal.aborted) return;
+      applyPageHead(settings, null, error.status === 404 ? 404 : 503);
       status.textContent = error.status === 404 ? '这本相册暂时无法查看。' : '相册暂时无法加载。';
       if (error.status !== 404) {
         const retry = node('button', 'text-link', '重新加载');

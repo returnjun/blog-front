@@ -1,15 +1,16 @@
 import { action, element, feedback } from './discussion-ui.js';
 import { ask } from './studio-feedback.js';
 import MarkdownIt from './vendor/markdown-it/markdown-it.mjs';
-import { discardUpload, downloadPath, enableFileDrop, fileLimits, fileSize, uploadFile, validateFiles } from './studio-ai-files.js';
+import { discardUpload, downloadPath, draftText, enableFileDrop, fileLimits, fileSize, isDraftText, textFile, uploadFile, validateFiles } from './studio-ai-files.js';
 import { modelDisplay, modelRequestFields, refreshDraftModel, restoreDraftModel } from './studio-ai-model-choice.js';
 import { gatewaySettings } from './studio-ai-gateway.js';
 import { conversationHistory } from './studio-ai-history.js';
 import { historicalReviews } from './studio-article-assistant.js';
-import { completedRequest, composerState, matches, maxMessageLength, payloadFor, processing, recoverableTask, submitPath, taskPath, taskSummary } from './studio-ai-tasks.js';
+import { attachLongMessage, completedRequest, composerState, matches, maxMessageLength, payloadFor, processing, recoverableTask, submitPath, taskPath, taskSummary } from './studio-ai-tasks.js';
 
 const conversationsPath = '/admin/ai/conversations';
 const memoryDrafts = new Map();
+const memoryOnly = new Set();
 const blankDraft = () => ({ content: '', images: [], attachments: [], pending: null, modelOverride: '' });
 
 function readDraft(key) {
@@ -24,7 +25,12 @@ function saveDraft(key, value) {
   try {
     if (value) sessionStorage.setItem(key, JSON.stringify(value));
     else sessionStorage.removeItem(key);
-  } catch { /* In this tab, the in-memory draft still survives page navigation. */ }
+    memoryOnly.delete(key);
+  } catch {
+    // 超大附件可能超过浏览器的会话存储额度。保留本页草稿并明确提示，不能假装刷新后还能恢复。
+    if (value) memoryOnly.add(key);
+    else memoryOnly.delete(key);
+  }
 }
 
 function imagePreview(id, name) {
@@ -101,14 +107,14 @@ function iconButton(name, caption, handler, cls) {
   return button;
 }
 
-function fileCard(file) {
+function fileCard(file, localUrl) {
   const link = element('a', null, 'ai-file-card');
-  link.href = downloadPath(file.id);
+  link.href = localUrl || downloadPath(file.id);
   link.download = file.name;
   link.setAttribute('aria-label', '下载 ' + file.name);
   link.title = '下载 ' + file.name;
   const words = element('span', null, 'ai-file-copy');
-  words.append(element('strong', file.name), element('small', fileSize(file.size) + ' · 下载'));
+  words.append(element('strong', file.name), element('small', fileSize(file.size) + (localUrl ? ' · 发送时上传' : ' · 下载')));
   link.append(icon('file'), words);
   return link;
 }
@@ -383,14 +389,48 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   tray.setAttribute('aria-label', '待发送附件');
   const input = element('textarea', null, 'ai-input');
   input.setAttribute('aria-label', '消息');
-  const lengthWarning = element('p', '消息超过 ' + maxMessageLength + ' 个字符，已保留全文。请缩短内容，或把长文作为附件发送。', 'ai-notice st-error');
+  const lengthWarning = element('p', null, 'ai-notice st-error');
   lengthWarning.id = 'ai-length-warning';
   lengthWarning.setAttribute('role', 'alert');
   lengthWarning.hidden = true;
   input.setAttribute('aria-errormessage', lengthWarning.id);
+  const storageWarning = element('p', '浏览器无法保存完整草稿。刷新或关闭前，请先发送或点击附件名下载原文。', 'ai-notice st-error');
+  storageWarning.setAttribute('role', 'status');
+  storageWarning.hidden = true;
   input.rows = 1;
   input.placeholder = '发消息，或拖入文件';
   input.setAttribute('enterkeyhint', 'send');
+  // 文章编辑器只带入编号。点选提示后仍由站主核对并发送，不能自动提交或覆盖原有草稿。
+  const seoId = query.get('seoArticle');
+  if (/^[1-9]\d*$/.test(seoId) && Number.isSafeInteger(Number(seoId))) {
+    const help = element('div', '', 'ai-seo-prompts');
+    const prompts = [
+      ['read_article_seo', '查看设置', '查看文章 #' + seoId + ' 的 SEO 设置。'],
+      ['audit_article_seo', '检查 SEO', '请检查文章 #' + seoId + ' 的 SEO，只给建议。'],
+      ['update_article_seo', '优化标题和描述', '请优化文章 #' + seoId + ' 的 SEO 标题和描述并保存。'],
+      ['reset_article_seo', '恢复自动文案', '把文章 #' + seoId + ' 的 SEO 文本恢复自动。']
+    ];
+    for (const [tool, label, text] of prompts) {
+      const choice = action(label, () => {
+        if (input.disabled) return;
+        if (input.value.trim() && !prompts.some(([, , prompt]) => prompt === input.value)) {
+          notice('消息框中已有文字，请先处理再选择提示。');
+        } else {
+          input.value = text;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          notice('');
+        }
+        input.focus();
+      }, 'st-btn');
+      choice.dataset.tool = tool;
+      choice.title = text;
+      help.append(choice);
+    }
+    const intro = element('div');
+    intro.append(element('h2', '文章 #' + seoId + ' 的 SEO'), help,
+      element('small', '使用已保存的内容。选择提示后，可修改消息再发送。'));
+    welcome.replaceChildren(art, intro);
+  }
   const files = element('input');
   files.type = 'file';
   files.multiple = true;
@@ -422,7 +462,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   recovery.append(dots, hint, retry, revise, recheck);
   const note = feedback();
   note.className = 'ai-notice';
-  composeArea.append(composer, lengthWarning, recovery, note);
+  composeArea.append(composer, lengthWarning, storageWarning, recovery, note);
   panel.append(topbar, conversation, composeArea);
   const dropPrompt = element('div', null, 'ai-drop-prompt');
   dropPrompt.hidden = true;
@@ -485,7 +525,8 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     input.disabled = files.disabled = attach.disabled = locked;
     if (unlocked) focusComposer();
     const stateOfDraft = composerState(draft);
-    lengthWarning.hidden = Boolean(draft.pending) || !stateOfDraft.overLimit;
+    storageWarning.hidden = !memoryOnly.has(!detail && draft.receiptId ? unsitedKey : key()) || Boolean(draft.pending);
+    lengthWarning.hidden = Boolean(draft.pending) || !stateOfDraft.overLimit || composing;
     input.setAttribute('aria-invalid', String(!lengthWarning.hidden));
     sendButton.disabled = locked || !stateOfDraft.canSend;
     const task = currentTask();
@@ -537,7 +578,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   function conversationGone(id) {
     const pending = draft.pending;
     const local = (!pending || pending.rejected) && composerState(draft).hasContent
-      ? { ...draft, pending: null, receiptId: makeRequestId(), attachments: draft.attachments.filter(a => a.staged) }
+      ? { ...draft, pending: null, receiptId: makeRequestId(), attachments: draft.attachments.filter(a => a.staged || isDraftText(a)) }
       : null;
     const unknown = (pending && !pending.rejected) || processing(observed) || processing(detail?.latestTask);
     forgetConversation(id);
@@ -557,6 +598,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     if (busy()) return;
     const source = draft;
     draft[collection] = draft[collection].filter(row => row.id !== item.id);
+    prepareLongText();
     persist(); drawAttachments(); controls(); notice('');
     if (collection === 'attachments' && item.staged) {
       // A previous send may already have bound the file. Its history copy must stay downloadable.
@@ -564,8 +606,33 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
       catch (error) { if (!signal.aborted && source === draft && ![404, 409].includes(error.status)) notice('已从消息移除，暂未能清理服务器上的临时文件。', true); }
     }
   }
+  // 只有真正发送时才将长文交给站点。切换对话、重绘和退出时释放预览链接。
+  const textUrls = new Set();
+  function clearTextUrls() {
+    for (const url of textUrls) URL.revokeObjectURL(url);
+    textUrls.clear();
+  }
+  signal.addEventListener('abort', clearTextUrls, { once: true });
+  async function editText(item) {
+    if (busy()) return;
+    const source = draft;
+    const field = element('textarea', null, 'ai-text-editor');
+    field.setAttribute('aria-label', '长文内容');
+    field.value = item.localText;
+    const original = field.value;
+    const ok = await ask({ title: item.name, content: field, confirmLabel: '保存修改', signal });
+    if (!ok || field.value === original || busy() || draft !== source || !draft.attachments.includes(item)) return;
+    try {
+      const updated = draftText(field.value, items().filter(x => x !== item), item.name);
+      draft.attachments[draft.attachments.indexOf(item)] = updated;
+      prepareLongText();
+      persist(); drawAttachments(); controls(); notice('');
+    } catch (error) { notice(error.message + ' 已保留原附件。', true); }
+  }
   function drawAttachments() {
+    clearTextUrls();
     tray.replaceChildren();
+    input.placeholder = draft.attachments.some(isDraftText) ? '长文已转为 TXT，可继续输入要求' : '发消息，或拖入文件';
     if (draft.pending) return;
     for (const collection of ['images', 'attachments']) {
       for (const item of draft[collection]) {
@@ -575,8 +642,16 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
         remove.setAttribute('aria-label', '移除' + (item.name || '图片 ' + item.id));
         const actions = element('div', null, 'ai-attachment-actions');
         if (photo) actions.append(originalImage(item.id, item.name));
+        let localUrl;
+        if (isDraftText(item)) {
+          localUrl = URL.createObjectURL(textFile(item));
+          textUrls.add(localUrl);
+          const edit = action('编辑', () => editText(item), 'ai-text-button');
+          edit.setAttribute('aria-label', '编辑' + item.name);
+          actions.append(edit);
+        }
         actions.append(remove);
-        group.append(photo ? imagePreview(item.id, item.name) : fileCard(item), actions);
+        group.append(photo ? imagePreview(item.id, item.name) : fileCard(item, localUrl), actions);
         tray.append(group);
       }
     }
@@ -652,6 +727,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     conversation.scrollTop = conversation.scrollHeight;
   }
   function update() {
+    if (prepareLongText()) persist();
     input.value = draft.pending ? '' : draft.content;
     drawList(); drawHistory(); drawAttachments(); controls(); resizeInput();
   }
@@ -663,6 +739,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     detail = null;
     missingSelection = false;
     draft = composerDraft();
+    if (seoId) welcome.replaceChildren(art, element('h2', '今天想聊点什么？'));
     replace('/admin/ai');
     history.show(false); notice(''); update(); void models.load();
     input.focus({ preventScroll: true });
@@ -721,22 +798,38 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     finally { if (version === viewVersion) { operation = ''; controls(); } }
   }
   async function addFiles(chosen) {
-    if (!chosen.length || busy()) return;
+    if (!chosen.length || busy()) return false;
     const version = viewVersion;
+    const source = draft;
     operation = 'upload'; controls();
     let uploaded = 0;
     try {
-      validateFiles([...items(), ...chosen]);
-      for (const file of chosen) {
+      // 自动生成的 TXT 已占用一个附件位置，上传时原位替换，不能再次占位。
+      validateFiles([...items(), ...chosen.filter(entry => !isDraftText(entry))]);
+      for (const entry of chosen) {
+        const local = isDraftText(entry);
+        const file = local ? textFile(entry) : entry;
         notice('正在上传 ' + file.name + '…');
         const { collection, item } = await uploadFile(api, signal, file);
-        if (signal.aborted || version !== viewVersion) return;
-        draft[collection].push(item);
+        if (signal.aborted || version !== viewVersion || source !== draft) return false;
+        if (local) {
+          const index = draft.attachments.indexOf(entry);
+          if (index < 0 || item.size !== file.size || item.mime !== 'text/plain') {
+            await discardUpload(api, signal, item.id).catch(() => {});
+            throw new Error('服务器无法完整识别这份文本，已保留原文。请检查附件中的特殊字符。');
+          }
+          draft.attachments[index] = item;
+        } else draft[collection].push(item);
         uploaded++;
         persist(); drawAttachments(); controls();
       }
       notice('');
-    } catch (error) { if (!signal.aborted && version === viewVersion) notice((uploaded ? '已保留前 ' + uploaded + ' 个附件。' : '') + error.message, true); }
+      return true;
+    } catch (error) {
+      if (!signal.aborted && version === viewVersion && source === draft)
+        notice((uploaded ? '已保留前 ' + uploaded + ' 个附件。' : '') + error.message, true);
+      return false;
+    }
     finally { if (version === viewVersion) { operation = ''; controls(); } }
   }
   files.addEventListener('change', () => {
@@ -744,15 +837,55 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     files.value = '';
     void addFiles(chosen);
   });
-  input.addEventListener('input', () => { draft.content = input.value; persist(); controls(); resizeInput(); });
+  function prepareLongText(insertion) {
+    if (composing || draft.pending) return false;
+    try {
+      if (!attachLongMessage(draft, insertion)) return false;
+      input.value = draft.content;
+      resizeInput();
+      return true;
+    } catch (error) {
+      lengthWarning.textContent = error.message + ' 原文已保留，腾出附件空间后会自动转为 TXT。';
+      return false;
+    }
+  }
+  function applyInput(insertion) {
+    draft.content = input.value;
+    delete draft.blockedPaste;
+    if (prepareLongText(insertion)) { drawAttachments(); notice(''); }
+    persist(); controls(); resizeInput();
+  }
+  input.addEventListener('input', event => {
+    const text = event.data;
+    const end = input.selectionEnd;
+    // 键盘的批量插入和移动端输入也可能不经过 paste 事件。
+    const start = text ? end - text.length : -1;
+    const insertion = start >= 0 && text.length > 1 && input.value.slice(start, end) === text
+      ? { text, remaining: input.value.slice(0, start) + input.value.slice(end) } : undefined;
+    applyInput(insertion);
+  });
   input.addEventListener('paste', event => {
+    if (busy() || composing) return;
     const chosen = Array.from(event.clipboardData?.files || []);
-    if (!chosen.length || busy()) return;
+    if (chosen.length) {
+      event.preventDefault();
+      void addFiles(chosen);
+      return;
+    }
+    const text = event.clipboardData?.getData('text/plain');
+    if (!text) return;
+    const before = input.value.slice(0, input.selectionStart), after = input.value.slice(input.selectionEnd);
+    if ((before + text + after).trim().length <= maxMessageLength) return;
     event.preventDefault();
-    void addFiles(chosen);
+    input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end');
+    applyInput({ text, remaining: before + after });
+    if (input.value === before + after) input.setSelectionRange(before.length, before.length);
   });
   input.addEventListener('compositionstart', () => { composing = true; });
-  input.addEventListener('compositionend', () => { composing = false; compositionEnded = performance.now(); });
+  input.addEventListener('compositionend', () => {
+    composing = false; compositionEnded = performance.now();
+    applyInput();
+  });
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || composing || event.keyCode === 229 ||
         performance.now() - compositionEnded < 40) return;
@@ -891,7 +1024,11 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     }
   }
   async function send() {
-    if (busy() || !composerState(draft).canSend) return;
+    if (busy() || composing || !composerState(draft).canSend) return;
+    const texts = draft.attachments.filter(isDraftText);
+    // 在拿到全部真实附件编号后才创建消息回执。上传失败时仍是可编辑的同一份草稿。
+    if (texts.length && !await addFiles(texts)) return;
+    if (signal.aborted || busy()) return;
     draft.pending = { requestId: makeRequestId(), action: 'AUTO', afterId: detail?.messages.at(-1)?.id || 0,
       ...modelRequestFields(draft.modelOverride) };
     delete draft.editingTask; observed = null; persist();

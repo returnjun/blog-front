@@ -1,4 +1,6 @@
 import { icon, link, node } from './catalog-elements.js';
+import { mountReadingWidth } from './article-width.js';
+import { captureReadingPosition, readingScrollY, sectionClearance } from './reading-position.js';
 
 function sectionsIn(body) {
   const headings = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6')];
@@ -59,7 +61,7 @@ function readingDock(signal) {
   // Comments load asynchronously and may scroll to the end after the first measurement.
   let hasArrived = location.hash === '#comments';
   return {
-    dock,
+    dock, strip,
     update(value) {
       percent.textContent = value + '%';
       progress.style.setProperty('--reading-position', value + '%');
@@ -76,14 +78,14 @@ function readingDock(signal) {
   };
 }
 
-function readingOutline(layout, sections, compact, signal) {
+function readingOutline(layout, sections, signal) {
   if (!sections.length) return null;
   const rail = node('aside', 'reading-tools');
   rail.setAttribute('aria-label', '章节导航');
   const nav = node('nav', 'reading-outline');
   const menuButton = node('button', 'reading-outline-toggle');
   function revealCurrent() {
-    if ((compact.matches && rail.dataset.outlineOpen !== 'true') || nav.contains(document.activeElement)) return;
+    if ((layout.dataset.outline === 'top' && rail.dataset.outlineOpen !== 'true') || nav.contains(document.activeElement)) return;
     const selected = nav.querySelector('[aria-current="location"]');
     if (!selected) return;
     const list = nav.querySelector('ol');
@@ -138,18 +140,23 @@ function readingOutline(layout, sections, compact, signal) {
   }, { passive: true, signal });
   rail.append(menuButton, nav);
   layout.prepend(rail);
-  compact.addEventListener('change', () => openOutline(false), { signal });
-  return { rail, revealCurrent };
+  function place(top) {
+    const placement = top ? 'top' : 'side';
+    if (layout.dataset.outline === placement) return;
+    layout.dataset.outline = placement;
+    openOutline(false);
+    revealCurrent();
+  }
+  return { rail, revealCurrent, place };
 }
 
 /** The route owns the bottom dock, the optional outline and their listeners. */
 export function mountReadingTools(view, layout, article, signal) {
   const body = article.querySelector('.cat-markdown');
   if (!body || signal.aborted) return;
-  const compact = window.matchMedia('(width < 960px)');
   const sections = sectionsIn(body);
-  const outline = readingOutline(layout, sections, compact, signal);
-  const { dock, update } = readingDock(signal);
+  const outline = readingOutline(layout, sections, signal);
+  const { dock, strip, update } = readingDock(signal);
   const root = document.documentElement;
   const header = document.querySelector('.site-header--adaptive');
   const viewport = window.visualViewport;
@@ -173,13 +180,25 @@ export function mountReadingTools(view, layout, article, signal) {
   let dirty = true;
   let previous = -1;
   let active = -1;
+  function changeLayout(spread, top) {
+    const hidden = root.hasAttribute('data-nav-hidden');
+    const anchor = headerHeight && captureReadingPosition(body, hidden);
+    view.style.setProperty('--reading-spread', spread);
+    outline?.place(top);
+    const y = readingScrollY(body, anchor, hidden);
+    if (y != null) {
+      window.scrollTo({ top: y, behavior: 'instant' });
+      header.dispatchEvent(new Event('kasukabe:reflow'));
+    }
+    if (headerHeight) remeasure();
+  }
   function paint() {
     frame = 0;
     let y = window.scrollY;
     if (dirty) {
       // Read layout in one pass after reflow. Scrolling only compares cached numbers.
       headerHeight = header.getBoundingClientRect().height;
-      sectionInset = compact.matches && outline ? outline.rail.getBoundingClientRect().height + 16 : 28;
+      sectionInset = sectionClearance(layout);
       const editing = document.activeElement?.matches('textarea, input:not([type="button"]), [contenteditable="true"]');
       const keyboardInset = editing && viewport && Math.abs(viewport.scale - 1) < .01
         ? Math.max(0, Math.round(window.innerHeight - viewport.offsetTop - viewport.height)) : 0;
@@ -229,13 +248,13 @@ export function mountReadingTools(view, layout, article, signal) {
   viewport?.addEventListener('scroll', remeasure, { passive: true, signal });
   view.addEventListener('focusin', remeasure, { signal });
   view.addEventListener('focusout', remeasure, { signal });
-  compact.addEventListener('change', remeasure, { signal });
   article.addEventListener('load', remeasure, { capture: true, signal });
   const observer = new ResizeObserver(remeasure);
   for (const element of [layout, body, article, dock, header]) observer.observe(element);
   if (outline) observer.observe(outline.rail);
   if (document.fonts) document.fonts.addEventListener('loadingdone', remeasure, { signal });
 
+  mountReadingWidth(strip, body, Boolean(outline), changeLayout, signal);
   paint();
   signal.addEventListener('abort', () => {
     observer.disconnect();

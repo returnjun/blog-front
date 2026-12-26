@@ -41,34 +41,45 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-season'), 'snow');
   assert.equal(await page.locator('.ai-layout').getAttribute('data-empty'), 'true');
   const catalogResponse = await page.request.get(new URL('/api/v1/admin/ai/models', BLOG_PREVIEW_URL).href);
-  assert.equal(catalogResponse.status(), 200);
-  const { effectiveModel, models } = (await catalogResponse.json()).data;
-  assert.ok(effectiveModel);
-  const selected = models.find(id => id !== effectiveModel) || effectiveModel;
-  const picker = page.getByRole('button', { name: /^选择模型/ });
-  await page.getByRole('button', { name: '选择模型，当前：跟随上次使用 · ' + effectiveModel, exact: true }).waitFor();
-  await picker.click();
-  await Promise.all([
-    page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/ai/models' && r.ok()),
-    page.getByRole('button', { name: '刷新列表' }).click()
-  ]);
-  if (process.env.STUDIO_MODEL_SCREENSHOT) {
-    await page.getByRole('searchbox', { name: '搜索模型' }).focus();
-    await page.screenshot({ path: process.env.STUDIO_MODEL_SCREENSHOT });
+  if (process.env.STUDIO_QA_OFFLINE_GATEWAY === 'yes') {
+    // 隔离站的真实模型服务关闭时，模型目录会返回 503，编辑与刷新草稿仍可正常使用。
+    assert.equal(catalogResponse.status(), 503);
+    await page.locator('.ai-model-label').filter({ hasText: /^备用 · / }).waitFor();
+    await message.fill('第一段');
+    await message.press('Shift+Enter');
+    await page.reload();
+    await message.waitFor();
+    assert.equal(await message.inputValue(), '第一段\n');
+  } else {
+    assert.equal(catalogResponse.status(), 200);
+    const { effectiveModel, models } = (await catalogResponse.json()).data;
+    assert.ok(effectiveModel);
+    const selected = models.find(id => id !== effectiveModel) || effectiveModel;
+    const picker = page.getByRole('button', { name: /^选择模型/ });
+    await page.getByRole('button', { name: '选择模型，当前：跟随上次使用 · ' + effectiveModel, exact: true }).waitFor();
+    await picker.click();
+    await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/ai/models' && r.ok()),
+      page.getByRole('button', { name: '刷新列表' }).click()
+    ]);
+    if (process.env.STUDIO_MODEL_SCREENSHOT) {
+      await page.getByRole('searchbox', { name: '搜索模型' }).focus();
+      await page.screenshot({ path: process.env.STUDIO_MODEL_SCREENSHOT });
+    }
+    await page.getByRole('searchbox', { name: '搜索模型' }).fill(selected);
+    await page.getByRole('option', { name: selected, exact: true }).click();
+    await message.fill('第一段');
+    await message.press('Shift+Enter');
+    assert.equal(await message.inputValue(), '第一段\n');
+    await page.reload();
+    await message.waitFor();
+    assert.equal(await picker.getAttribute('aria-label'), '选择模型，当前：' + selected);
+    assert.equal(await message.inputValue(), '第一段\n');
+    await picker.click();
+    await page.getByRole('option', { name: '跟随上次使用 · ' + effectiveModel, exact: true }).click();
+    assert.equal(await picker.getAttribute('data-selection'), 'follow');
+    assert.equal(await picker.locator('.ai-model-label').innerText(), effectiveModel);
   }
-  await page.getByRole('searchbox', { name: '搜索模型' }).fill(selected);
-  await page.getByRole('option', { name: selected, exact: true }).click();
-  await message.fill('第一段');
-  await message.press('Shift+Enter');
-  assert.equal(await message.inputValue(), '第一段\n');
-  await page.reload();
-  await message.waitFor();
-  assert.equal(await picker.getAttribute('aria-label'), '选择模型，当前：' + selected);
-  assert.equal(await message.inputValue(), '第一段\n');
-  await picker.click();
-  await page.getByRole('option', { name: '跟随上次使用 · ' + effectiveModel, exact: true }).click();
-  assert.equal(await picker.getAttribute('data-selection'), 'follow');
-  assert.equal(await picker.locator('.ai-model-label').innerText(), effectiveModel);
   const composer = page.getByRole('form', { name: '写消息' });
   const attach = composer.getByRole('button', { name: '添加附件' });
   const send = composer.getByRole('button', { name: '发送消息' });
@@ -85,27 +96,34 @@ try {
     assert(await send.isEnabled());
   };
   await singleChat();
-  // 浏览器的原生编辑行为会把超出 maxlength 的结尾丢掉，必须以真实输入和回车验证。
+  // 只检查未发送的本地草稿。计数按 trim 后的 UTF-16 长度，邮筒占两个单元。
   const marker = '请只提建议，不要发布。';
-  const longText = '信'.repeat(12000);
-  const warning = page.locator('#ai-length-warning');
+  const longText = '信'.repeat(11998) + '📮';
+  const card = composer.locator('.ai-file-card');
   await message.fill('   ');
   assert(await send.isDisabled());
+  const atLimit = '  ' + longText + '  ';
+  await message.fill(atLimit);
+  assert.equal(await message.inputValue(), atLimit);
+  assert.equal(await card.count(), 0);
+  assert(await send.isEnabled());
+  await message.fill(longText + '尾');
+  await card.waitFor();
+  assert.match(await card.innerText(), /\.txt/i);
+  assert.equal(await message.inputValue(), '');
+  assert(await message.isEditable() && await send.isEnabled());
   await message.fill(marker);
-  await message.press('Control+Home');
-  await page.keyboard.insertText(longText);
-  assert.equal(await message.inputValue(), longText + marker);
-  assert(await warning.isVisible() && await send.isDisabled());
-  await message.press('Control+End');
-  await page.keyboard.insertText('仅作参考');
-  await message.press('Enter');
-  assert.equal(await message.inputValue(), longText + marker + '仅作参考');
   await page.reload();
-  await warning.waitFor();
-  assert.equal(await message.inputValue(), longText + marker + '仅作参考');
+  await card.waitFor();
+  assert.equal(await card.count(), 1);
+  assert.match(await card.innerText(), /\.txt/i);
+  assert.equal(await message.inputValue(), marker);
+  assert(await send.isEnabled());
   if (process.env.QA_OUT) await page.screenshot({ path: process.env.QA_OUT + '/studio-chat-length.png' });
-  await message.fill('  ' + longText + '  ');
-  assert(await send.isEnabled() && await warning.isHidden());
+  await composer.locator('.ai-attachment-actions').getByText('移除', { exact: true }).click();
+  assert.equal(await card.count(), 0);
+  assert.equal(await message.inputValue(), marker);
+  assert.deepEqual(mutations, [], '本地转换、刷新与移除附件均不应触发上传或发送');
   await message.fill('待发消息留在输入框');
   await page.goto(new URL('/admin/ai?conversation=invalid', BLOG_PREVIEW_URL).href);
   await page.getByText('对话地址无效，已回到新对话', { exact: true }).waitFor();
@@ -113,7 +131,7 @@ try {
   assert.equal(await message.inputValue(), '待发消息留在输入框');
   assert(await message.isEditable() && await send.isEnabled());
   assert.deepEqual(mutations, []);
-  console.log('超长内容保留、回车拦截、刷新恢复、无效对话链接回退通过。');
+  console.log('消息长度边界、超长转 TXT、草稿刷新恢复、本地移除附件和无效对话链接回退通过。');
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await singleChat();
@@ -159,7 +177,7 @@ try {
     console.log('异地删除后首次发送 HTTP 404，待发文字与原有新对话草稿独立保留，无自动重发。');
   }
   assert.deepEqual(errors, []);
-  console.log('写作台导航、单一消息框、对话草稿、模型切换、手机抽屉和空会话检查通过。');
+  console.log('写作台导航、单一消息框、对话草稿、手机抽屉和空会话检查通过。');
 } finally {
   await browser.close();
 }

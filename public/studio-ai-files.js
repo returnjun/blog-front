@@ -3,6 +3,21 @@ const limit = 12 * 1024 * 1024;
 const imageTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 export const fileLimits = '每条消息最多 4 个附件，合计 12 MiB。';
 
+// 未发送的长文与普通附件共用顺序和限额。草稿只保存字符串，File 本身无法用 JSON 恢复。
+export const isDraftText = item => typeof item.localText === 'string';
+export const textFile = item => new File([item.localText], item.name, { type: 'text/plain;charset=utf-8' });
+
+export function draftText(text, items, name) {
+  if (!name) {
+    let serial = 1;
+    name = '长文.txt';
+    while (items.some(item => item.name === name)) name = '长文-' + (++serial) + '.txt';
+  }
+  const item = { id: 'local:' + name, name, localText: text, size: new Blob([text]).size };
+  validateFiles([...items, item]);
+  return item;
+}
+
 // Images retain their media IDs (including publication). Other IDs refer only to private chat files.
 export function validateFiles(items) {
   if (items.length > 4) throw new Error('每条消息最多添加 4 个附件，图片也计入。');

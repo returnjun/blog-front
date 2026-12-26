@@ -1,4 +1,5 @@
 import { siteDateFormatter } from './dates.js';
+import { articleMetadata } from './seo-meta.js';
 
 export const sections = {
   articles: { name: '文章', title: '文章手记', fields: ['type', 'keyword', 'tag', 'publishedDate'], mark: 'book' },
@@ -7,6 +8,13 @@ export const sections = {
 };
 export const articleTypes = { TECH: '技术', LIFE: '生活', DIARY: '日记', PAGE: '独立页面' };
 export const stages = { DEVELOPING: '开发中', COMPLETED: '已完成', MAINTAINING: '维护中', ARCHIVED: '已归档' };
+
+// 首页和分类只取最近五篇，首屏快照与浏览器使用同一查询。
+export function inboxPath(type = '') {
+  const query = new URLSearchParams({ page: 1, size: 5 });
+  if (type) query.set('type', type);
+  return '/articles?' + query;
+}
 
 export function node(tag, className, value) {
   const element = document.createElement(tag);
@@ -57,11 +65,21 @@ export function itemTitle(item) {
   return item.title || item.name;
 }
 
+export function actionUrl(raw, localAllowed = false) {
+  if (typeof raw !== 'string' || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return null;
+  if (localAllowed && /^\/(?!\/)/.test(raw)) return raw;
+  if (!/^https?:\/\//i.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+
 export function media(item, className) {
   const id = item.coverMediaId || item.iconMediaId;
   if (!/^\d+$/.test(String(id))) return null;
   const img = node('img', className);
-  img.alt = '';
+  img.alt = articleMetadata(item).coverAlt;
   img.loading = 'lazy';
   img.src = '/media/' + id;
   img.addEventListener('error', () => img.remove(), { once: true });

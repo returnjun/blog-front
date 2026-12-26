@@ -17,7 +17,8 @@ const sections = {
   desk: ['工作台', 'home'], ai: ['对话', 'chat'], drafts: [articleShelfTitles.drafts, 'pen'], articles: [articleShelfTitles.finished, 'book'], projects: ['作品展柜', 'case'],
   tools: ['工具口袋', 'grid'], albums: ['相册管理', 'image'], music: ['背景音乐', 'music'],
   about: ['关于我', 'user'],
-  comments: ['评论管理', 'mail'], media: ['媒体库', 'mail'], settings: ['站点设置', 'settings']
+  comments: ['评论管理', 'mail'], 'friend-links': ['友链管理', 'link'],
+  media: ['媒体库', 'mail'], settings: ['站点设置', 'settings']
 };
 let profile = null;
 let authGeneration = 0;

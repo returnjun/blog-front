@@ -1,17 +1,20 @@
 import { api } from './api.js';
-import { siteDateFormatter } from './dates.js';
+import { applyPageHead, articleMetadata } from './seo-meta.js';
+import { articleTypes, formatFor, inboxPath } from './catalog-elements.js';
 import { trackPublicPage } from './analytics.js';
 import { mountFocusIndicator, renderFocusClock } from './focus-clock.js';
 import { mountTimeTrain } from './time-train.js';
 import { mountStampAlbum } from './stamp-album.js';
 import { mountSiteHeader } from './site-header.js';
+import { mountHomeActions } from './home-actions.js';
+import { mountSkyWindow } from './ambient-sky.js';
+import { captureReadingPosition, readingScrollY } from './reading-position.js';
 
 const main = document.querySelector('#main');
 const header = mountSiteHeader(document.querySelector('.site-header--adaptive'));
 const dialog = document.querySelector('#search-dialog');
 const searchInput = document.querySelector('#search-keyword');
 const routePattern = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools(?:\/(?:focus|future-letter))?|catalog\/tools\/[^/]+|albums(?:\/[1-9]\d*)?|about|reader|decisions)?\/?$/;
-const typeNames = { TECH: '技术', LIFE: '生活', DIARY: '日记', PAGE: '独立页面' };
 let currentPage;
 let settingsRequest;
 let displayedRoute;
@@ -42,21 +45,28 @@ function icon(name) {
   return svg;
 }
 
-function letterRow(item, formatter) {
+function letterRow(item, formatter, latest) {
   const row = element('a', 'letter-row');
   row.href = '/articles/' + encodeURIComponent(item.slug);
   if (item.coverMediaId) {
     const img = element('img', 'cover');
     img.src = '/media/' + encodeURIComponent(item.coverMediaId);
-    img.alt = '';
+    img.alt = articleMetadata(item).coverAlt;
     img.loading = 'lazy';
     img.addEventListener('error', () => img.remove(), { once: true });
     row.append(img);
   }
   const info = element('div', 'letter-info');
   const date = new Date(item.publishedAt);
-  const meta = [typeNames[item.articleType], item.publishedAt && Number.isFinite(date.valueOf()) && formatter.format(date)];
-  info.append(element('span', 'letter-meta', meta.filter(Boolean).join('  ·  ')), element('h3', null, item.title));
+  const meta = element('span', 'letter-meta');
+  if (latest) meta.append(element('span', 'letter-latest', '最新'));
+  if (articleTypes[item.articleType]) meta.append(element('span', 'letter-type', articleTypes[item.articleType]));
+  if (item.publishedAt && Number.isFinite(date.valueOf())) {
+    const time = element('time', null, formatter.format(date));
+    time.dateTime = date.toISOString();
+    meta.append(time);
+  }
+  info.append(meta, element('h3', null, item.title));
   if (item.summary) info.append(element('p', null, item.summary));
   row.append(info, icon('arrow'));
   return row;
@@ -77,35 +87,40 @@ function inboxMessage(list, title, message, retry) {
 }
 
 function showInbox(config, pageSignal) {
-  const list = main.querySelector('.letter-list');
-  const tabs = [...main.querySelectorAll('.mail-tabs button')];
-  const formatter = siteDateFormatter('zh-CN', { dateStyle: 'medium' }, config?.site_timezone);
+  const inbox = main.querySelector('.inbox');
+  const list = inbox.querySelector('.letter-list');
+  const tabs = [...inbox.querySelectorAll('.mail-tabs button')];
+  const errorBox = inbox.querySelector('.inbox-error');
+  const formatter = formatFor(config);
   let request;
+  let loaded = false;
   pageSignal.addEventListener('abort', () => request?.abort(), { once: true });
-  async function load(type) {
+  async function load(type, keyboard = false) {
     request?.abort();
     request = new AbortController();
     const { signal } = request;
-    for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.type === type));
+    errorBox.replaceChildren();
     list.setAttribute('aria-busy', 'true');
-    list.textContent = '正在收取来信…';
-    const query = new URLSearchParams({ page: 1, size: Math.min(3, config?.page_size || 3) });
-    if (type) query.set('type', type);
+    if (!loaded) list.textContent = '正在收取来信…';
     try {
-      const { items } = await api('/articles?' + query, { signal });
+      const { items } = await api(inboxPath(type), { signal });
       if (signal.aborted) return;
-      if (items.length) list.replaceChildren(...items.map(item => letterRow(item, formatter)));
+      if (items.length) list.replaceChildren(...items.map((item, index) => letterRow(item, formatter, index === 0)));
       else inboxMessage(list, type ? '这个信格暂时是空的' : '信箱里还没有公开来信', type ? '换一个栏目看看吧。' : '文章发布后，会按时间出现在这里。');
+      for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.type === type));
+      history.replaceState({ ...history.state, inboxType: type }, '');
+      loaded = true;
+      if (keyboard && document.activeElement === document.body) inbox.querySelector('[aria-pressed="true"]').focus();
     } catch (error) {
-      if (!signal.aborted) inboxMessage(list, '暂时收不到来信', error.message, () => load(type));
+      if (signal.aborted) return;
+      const target = loaded ? errorBox : list;
+      inboxMessage(target, '暂时收不到来信', error.message, event => load(type, event.detail === 0));
+      if (keyboard && document.activeElement === document.body) target.querySelector('.retry').focus();
     } finally {
       if (!signal.aborted) list.setAttribute('aria-busy', 'false');
     }
   }
-  for (const tab of tabs) tab.addEventListener('click', () => {
-    history.replaceState({ ...history.state, inboxType: tab.dataset.type }, '');
-    load(tab.dataset.type);
-  });
+  for (const tab of tabs) tab.addEventListener('click', () => load(tab.dataset.type));
   const savedType = history.state?.inboxType;
   return load(tabs.some(tab => tab.dataset.type === savedType) ? savedType : '');
 }
@@ -118,7 +133,7 @@ function renderPage() {
     if (page.signal.aborted) return;
     // 路由已开始挂载时也要释放监听器。整页重载可重新获取浏览器记住的失败模块。
     page.abort();
-    document.title = '页面加载失败 · 春日部邮局';
+    applyPageHead(null, null, 503);
     const view = element('div', 'wrap cat-page');
     const status = element('section', 'cat-status');
     status.setAttribute('role', 'alert');
@@ -133,6 +148,7 @@ function renderPage() {
 
 async function renderRoute(signal) {
   const url = new URL(location.href);
+  const firstRender = displayedRoute === undefined;
   displayedRoute = url.pathname + url.search;
   window.dispatchEvent(new Event('kasukabe:route'));
   const section = url.pathname === '/index.html' ? '' : url.pathname.split('/')[1] || '';
@@ -143,23 +159,27 @@ async function renderRoute(signal) {
   }
   if (!section) {
     main.replaceChildren(document.querySelector('#home-template').content.cloneNode(true));
+    mountHomeActions(main.querySelector('.home'), signal);
+    mountSkyWindow(main.querySelector('.sky-open'), main.querySelector('.sky-window'));
     main.querySelector('.home-pocket').append(document.querySelector('#pocket-template').content.cloneNode(true));
-    const { mountPublicActivity, mountAlbumPreview } = await import('./postcards.js');
+    const { mountPublicActivity, mountAlbumPreview, mountFriendLinks } = await import('./postcards.js');
     if (signal.aborted) return;
     mountPublicActivity(main.querySelector('.public-activity'), signal);
     mountAlbumPreview(main.querySelector('.home-albums'), signal);
+    mountFriendLinks(main.querySelector('.friend-body'), signal);
     const card = main.querySelector('.weather-card');
     import('./weather-card.js').then(({ mountWeatherCard }) => {
       if (!signal.aborted) mountWeatherCard(card, { signal });
     }).catch(() => {
       if (!signal.aborted) card.textContent = '天气卡暂时无法加载，请刷新页面重试。';
     });
-  } else main.replaceChildren(element('p', 'wrap loading-page', '正在打开页面…'));
+  } else if (!firstRender || !main.firstElementChild) {
+    main.replaceChildren(element('p', 'wrap loading-page', '正在打开页面…'));
+  }
   const config = await settings();
   if (signal.aborted) return;
-  if (config?.site_description) document.querySelector('meta[name="description"]').content = config.site_description;
+  if (!firstRender) applyPageHead(config);
   if (!section) {
-    document.title = '首页 · ' + (config?.site_name || '春日部邮局');
     trackPublicPage(signal);
     mountStampAlbum(main.querySelector('.daily'), config, signal);
     mountTimeTrain(main.querySelector('.time-train'), config, signal);
@@ -189,7 +209,8 @@ async function navigate(href, push = true) {
   if (dialog.open) dialog.close();
   const destination = new URL(href, location.href).href;
   if (push && destination !== location.href) {
-    history.replaceState({ ...history.state, scrollY: window.scrollY, navHidden: header.hidden }, '');
+    const reading = captureReadingPosition(main.querySelector('.reading-layout .cat-markdown'), header.hidden);
+    history.replaceState({ ...history.state, scrollY: window.scrollY, navHidden: header.hidden, reading }, '');
     history.pushState(null, '', destination);
   }
   const saved = push ? null : history.state;
@@ -200,7 +221,8 @@ async function navigate(href, push = true) {
   header.restore();
   await page;
   if (saved?.scrollY && !signal.aborted) {
-    window.scrollTo(0, saved.scrollY);
+    const y = readingScrollY(main.querySelector('.reading-layout .cat-markdown'), saved.reading, saved.navHidden);
+    window.scrollTo(0, y ?? saved.scrollY);
     header.restore(saved.navHidden);
   }
 }

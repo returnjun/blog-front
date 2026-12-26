@@ -17,9 +17,6 @@
     <path id="grass" fill="none" stroke="#9bb385" stroke-width="1.8" stroke-linecap="round" d="M0 0l-3-5m5 4 1-7m2 7 4-4"/>
   </defs>
 
-  <path fill="#d0e1ce" d="M0 53Q75 37 176 87T395 119C561 90 669 159 847 159S1066 125 1208 134S1450 43 1600 34V240H0Z"/>
-  <path fill="#bdd5ba" d="M0 103C103 80 134 58 232 99S388 104 473 132Q709 198 1035 149C1193 125 1255 86 1372 105S1537 78 1600 70V240H0Z"/>
-  <path fill="#f2edcd" d="M0 127Q142 92 230 133C368 187 446 137 597 157S828 185 1060 167C1304 145 1407 128 1600 103V240H0Z"/>
 
   <use href="#tree" transform="translate(19 142) scale(1.18)"/>
   <use href="#tree" transform="translate(46 146) scale(.73)"/>

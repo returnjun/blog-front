@@ -1,6 +1,46 @@
 import { api } from './api.js';
 import { albumImage, previewAlbum, previewPrints } from './album-photos.js';
 import { node, icon, link } from './catalog-elements.js';
+import { isFriendUrl } from './friend-links.js';
+
+export async function mountFriendLinks(body, signal) {
+  const card = body.closest('.home-friends');
+  body.setAttribute('aria-busy', 'true');
+  try {
+    const links = await api('/friend-links', { signal });
+    if (signal.aborted) return;
+    const list = node('ul', 'friend-list');
+    for (const { name, url, description } of links) {
+      if (!name || !isFriendUrl(url)) continue;
+      const row = node('li');
+      const site = link('', url, 'friend-site');
+      site.target = '_blank';
+      site.rel = 'noopener noreferrer';
+      const initial = node('span', 'friend-initial', String.fromCodePoint(name.codePointAt(0)));
+      initial.setAttribute('aria-hidden', 'true');
+      const text = node('span', 'friend-site-text');
+      text.append(node('strong', '', name), node('span', '', description || new URL(url).hostname));
+      site.append(initial, text, icon('arrow'));
+      row.append(site);
+      list.append(row);
+    }
+    body.replaceChildren(list);
+    card.hidden = !list.childElementCount;
+  } catch {
+    if (signal.aborted) return;
+    const retry = node('button', 'text-link', '重新读取');
+    retry.type = 'button';
+    retry.onclick = () => {
+      retry.disabled = true;
+      retry.textContent = '读取中…';
+      mountFriendLinks(body, signal);
+    };
+    body.replaceChildren('暂时无法读取友链。', retry);
+    card.hidden = false;
+  } finally {
+    if (!signal.aborted) body.removeAttribute('aria-busy');
+  }
+}
 
 function heading(title, symbol, extra) {
   const header = node('header', 'panel-head');
@@ -35,12 +75,13 @@ export function mountPublicActivity(card, signal) {
       legend.append('多');
       footer.append(result, legend);
       const datesLabel = shortDate(data.startDate) + ' — ' + shortDate(data.endDate);
+      const home = card.closest('.home-journal');
+      const period = home ? datesLabel : '近 30 天';
       const show = day => {
-        range.textContent = day ? shortDate(day.date) : '近 30 天';
+        range.textContent = day ? shortDate(day.date) : period;
         if (day) result.textContent = day.count ? '当天有 ' + day.count + ' 次操作' : '当天没有记录';
         else result.replaceChildren(node('b', '', data.total), ' 次操作 · ', node('b', '', data.activeDays), ' 天有记录');
       };
-      const span = node('p', 'activity-range', datesLabel);
       for (const name of '一二三四五六日') dates.append(node('span', '', name));
       const offset = (new Date(data.startDate + 'T00:00:00Z').getUTCDay() + 6) % 7;
       const buttons = data.days.map((day, i) => {
@@ -69,7 +110,8 @@ export function mountPublicActivity(card, signal) {
       });
       dates.addEventListener('focusout', () => show());
       dates.addEventListener('pointerleave', () => show(data.days[buttons.indexOf(document.activeElement)]));
-      body.replaceChildren(span, dates, footer);
+      body.replaceChildren(dates, footer);
+      if (!home) body.prepend(node('p', 'activity-range', datesLabel));
       show();
     } catch {
       if (signal.aborted) return;
@@ -99,7 +141,7 @@ function albumLabel(album) {
 function coverLink(album) {
   const a = link('', '/albums/' + album.id, 'preview-cover');
   const frame = node('span', 'album-frame');
-  frame.append(albumImage(album.id, album.coverMediaId, ''));
+  frame.append(albumImage(album.id, album.coverMediaId, album.title + '相册封面'));
   a.append(frame, albumLabel(album));
   return a;
 }

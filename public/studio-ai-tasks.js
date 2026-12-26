@@ -1,3 +1,5 @@
+import { draftText, isDraftText } from './studio-ai-files.js';
+
 const base = '/admin/ai';
 export const processing = task => task?.state === 'QUEUED' || task?.state === 'RUNNING';
 export const submitPath = id => id == null ? base + '/tasks' : base + '/conversations/' + encodeURIComponent(id) + '/tasks';
@@ -6,6 +8,29 @@ export const matches = (left, right) => Boolean(left?.requestId && left.requestI
 
 // 以实际提交的内容计数，和后端 String.length() 一致。避免原生 maxlength 截断消息末尾的要求。
 export const maxMessageLength = 12000;
+
+// 粘贴大段资料时留下选区外的提问。逐字输入越界、拖入长文或恢复旧草稿时则保留完整正文。
+export function attachLongMessage(draft, insertion = draft.blockedPaste) {
+  if (draft.pending || draft.content.trim().length <= maxMessageLength) return false;
+  const separate = insertion && insertion.text.length > insertion.remaining.length &&
+    insertion.remaining.trim().length <= maxMessageLength;
+  const text = separate ? insertion.text : draft.content;
+  const items = [...draft.images, ...draft.attachments];
+  let item;
+  try {
+    item = draftText(text, items);
+  } catch (error) {
+    // 附件满时先保留选区外的提问，腾出位置后仍只转换粘贴的部分。
+    if (separate) draft.blockedPaste = insertion;
+    throw error;
+  }
+  // 附件校验成功之前不改动原文，容量不足时可以直接移除其它附件后重试。
+  draft.attachments.push(item);
+  draft.content = separate ? insertion.remaining : '';
+  delete draft.blockedPaste;
+  return true;
+}
+
 export function composerState({ content, images, attachments }) {
   const length = content.trim().length;
   const hasContent = Boolean(length || images.length || attachments.length);
@@ -14,6 +39,7 @@ export function composerState({ content, images, attachments }) {
 }
 
 export function payloadFor(draft) {
+  if (draft.attachments.some(isDraftText)) throw new Error('长文尚未上传，已保留草稿。');
   const p = draft.pending;
   const body = { requestId: p.requestId, action: p.action, content: draft.content.trim(),
     mediaIds: draft.images.map(i => i.id) };

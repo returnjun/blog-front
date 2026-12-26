@@ -1,0 +1,61 @@
+/* The landscape controls the height of the railway above the ground. */
+.ambient-rail {
+  --rail: #70887d;
+  --sleepers: #a2ac91;
+  --journey: 68s;
+  inset: auto 0 var(--rail-level);
+  height: 4px;
+  border-top: 1.5px solid var(--rail);
+  background: repeating-linear-gradient(90deg, var(--sleepers) 0 3px, transparent 3px 8px);
+  box-shadow: 0 1px var(--sleepers);
+}
+[data-weather="snow"] .ambient-rail { --rail: #809cad; --sleepers: #abc0d1; }
+.ambient-sky[data-light="dawn"] .ambient-rail { --rail: #927984; --sleepers: #bf9992; }
+.ambient-sky[data-light="dusk"] .ambient-rail { --rail: #765d6a; --sleepers: #ad8481; }
+.ambient-sky[data-light="night"] .ambient-rail { --rail: #354763; --sleepers: #506786; }
+.ambient-train {
+  bottom: 100%;
+  left: 0;
+  width: clamp(110px, 10.75vw, 184px);
+  aspect-ratio: 230 / 44;
+  background: url('/assets/ambient-train.svg') center / contain no-repeat;
+  transform: translateX(1vw);
+}
+/* The funnel opening sits at (204, 1) in the locomotive illustration. */
+.ambient-steam {
+  left: 85%;
+  bottom: 98%;
+  width: 7.4%;
+  aspect-ratio: 1.5;
+  border-radius: 50%;
+  background: #fffdf4;
+  box-shadow: -.25em .05em 0 -.08em #fffdf4, .22em -.1em 0 -.04em #fffdf4;
+  opacity: .83;
+}
+.ambient-steam:nth-child(2) { transform: translate(-142%, -133%) scale(1.3); opacity: .55; }
+.ambient-steam:nth-child(3) { transform: translate(-347%, -218%) scale(1.6); opacity: .27; }
+@media (max-width: 700px) {
+  .ambient-rail { --journey: 51s; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ambient-train {
+    animation: rail-pass var(--journey) linear infinite, rail-bounce .42s ease-in-out infinite alternate;
+  }
+  .ambient-steam { animation: rail-steam 2.1s ease-out infinite; }
+  .ambient-steam:nth-child(2) { animation-delay: -.7s; }
+  .ambient-steam:nth-child(3) { animation-delay: -1.4s; }
+  @keyframes rail-pass {
+    from { transform: translateX(-100%); }
+    40%, 100% { transform: translateX(calc(100vw + 65%)); }
+  }
+  @keyframes rail-bounce {
+    from { translate: 0 .8px; }
+    to { translate: 0 .2px; }
+  }
+  @keyframes rail-steam {
+    0% { opacity: 0; transform: translate(0, 28%) scale(.38); }
+    15% { opacity: .9; }
+    45% { opacity: .65; transform: translate(-175%, -170%) scale(1.23); }
+    100% { opacity: 0; transform: translate(-540%, -320%) scale(2.05); }
+  }
+}

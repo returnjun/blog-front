@@ -161,7 +161,11 @@ export function mountFocusIndicator(container) {
     if (container.hidden) return;
     const label = done ? (clock.mode === 'focus' ? '休息结束' : '专注完成') :
       labels[clock.mode] + (clock.paused ? '已暂停' : '中');
-    if (state.textContent !== label) state.textContent = label;
+    if (state.textContent !== label) {
+      state.textContent = label;
+      container.toggleAttribute('data-paused', !!clock.paused);
+      back.title = label + ' · 返回专注钟';
+    }
     time.textContent = done ? '' : value;
     progress.value = done ? 1 : 1 - remainingMs(clock, now) / (clock.durations[clock.mode] * minute);
   });

@@ -5,6 +5,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { servePublic } from './seo.mjs';
 
 const frontendDir = fileURLToPath(new URL('./public/', import.meta.url));
 const host = process.env.HOST || '127.0.0.1';
@@ -30,7 +31,7 @@ const types = {
   '.avif': 'image/avif', '.woff2': 'font/woff2', '.woff': 'font/woff'
 };
 const publicPage = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools(?:\/(?:focus|future-letter))?|catalog\/tools\/[^/]+|albums(?:\/[1-9]\d*)?|about|reader|decisions)?\/?$/;
-const studioPage = /^\/admin(?:\/(?:index\.html|(?:articles|projects|tools)(?:\/(?:new|[1-9]\d*))?|ai|drafts|media|music|albums|about|settings|comments))?\/?$/;
+const studioPage = /^\/admin(?:\/(?:index\.html|(?:articles|projects|tools)(?:\/(?:new|[1-9]\d*))?|ai|drafts|media|music|albums|about|settings|comments|friend-links))?\/?$/;
 const backendPrefix = /^\/(?:api|media)(?:\/|$)/;
 
 function fail(res, status, detail) {
@@ -67,7 +68,11 @@ function proxy(req, res, pathname) {
   delete headers['x-real-ip'];
   if (peer) headers['x-forwarded-for'] = peer === trustedProxy && isIP(client || '') ? client : peer;
   const upstream = http.request(backend, { method: req.method, path: req.url, headers }, incoming => {
-    res.writeHead(incoming.statusCode, endToEndHeaders(incoming.headers));
+    const outgoing = endToEndHeaders(incoming.headers);
+    if (pathname.startsWith('/api/') && !/^\/api\/v1\/albums\/\d+\/photos\/\d+$/.test(pathname)) {
+      outgoing['x-robots-tag'] = 'noindex';
+    }
+    res.writeHead(incoming.statusCode, outgoing);
     pipeline(incoming, res, () => {});
   });
   const aiMessage = req.method === 'POST' && /^\/api\/v1\/admin\/ai\/conversations\/[1-9]\d*\/messages\/?$/.test(pathname);
@@ -97,9 +102,14 @@ async function serve(req, res) {
     res.setHeader('Allow', 'GET, HEAD');
     return fail(res, 405, '页面只支持读取');
   }
-  let resource = pathname;
-  if (publicPage.test(pathname)) resource = 'index.html';
-  if (studioPage.test(pathname)) resource = 'studio.html';
+  if (publicPage.test(pathname) || ['/index.html', '/sitemap.xml', '/robots.txt'].includes(pathname)) {
+    // 生产域名来自配置，本地预览只识别回环地址。
+    const local = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(req.headers.host)
+      ? req.headers.host : '127.0.0.1:' + req.socket.localPort;
+    return servePublic(req, res, pathname, publicOrigin?.origin || 'http://' + local, backend);
+  }
+  const resource = studioPage.test(pathname) ? 'studio.html' : pathname;
+  if (resource === 'studio.html' || pathname === '/studio.html') res.setHeader('X-Robots-Tag', 'noindex');
   const file = path.join(frontendDir, resource);
   let info;
   try {

@@ -66,6 +66,8 @@ export function mountSiteHeader(header) {
     if (!frame) frame = requestAnimationFrame(update);
   }, { passive: true });
   header.addEventListener('focusin', show);
+  // A layout change can move the scroll offset without changing reading direction.
+  header.addEventListener('kasukabe:reflow', () => { state.pivot = window.scrollY; });
   header.addEventListener('keydown', show);
   document.querySelector('.skip')?.addEventListener('focus', show);
   window.addEventListener('pointermove', event => {

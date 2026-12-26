@@ -215,6 +215,9 @@
 }
 .ai-welcome .stamp-art { width: clamp(64px, 9cqw, 84px); }
 .studio .ai-welcome h2 { color: var(--ink); font-size: clamp(22px, 3cqw, 30px); font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
+.ai-seo-prompts { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 8px; }
+.ai-seo-prompts .st-btn { font-size: 13px; padding-inline: 10px; min-height: 36px; }
+.ai-seo-prompts + small { color: var(--quiet); }
 .ai-messages { display: flex; flex-direction: column; align-items: stretch; gap: 20px; width: 100%; max-width: 760px; margin-inline: auto; padding: 4px 0 12px; }
 .ai-messages:empty, .ai-images:empty, .ai-recovery:empty, .ai-notice:empty { display: none; }
 .ai-message { min-width: 0; max-width: 100%; color: var(--ink); overflow-wrap: anywhere; }
@@ -292,6 +295,12 @@
 .ai-file-copy { display: grid; min-width: 0; }
 .ai-file-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .ai-file-copy small { font-size: 11px; color: var(--quiet); }
+.sf-dialog:has(.ai-text-editor) { width: min(720px, 94vw); }
+.sf-dialog .ai-text-editor {
+  box-sizing: border-box; width: 100%; min-height: min(44vh, 420px); resize: vertical;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--paper); color: inherit; font: inherit; font-size: 16px; line-height: 1.7;
+}
 .ai-drop-prompt:not([hidden]) {
   position: absolute; inset: 5px; z-index: 8; pointer-events: none;
   display: grid; place-content: center; justify-items: center; gap: 8px;

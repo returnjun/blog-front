@@ -132,7 +132,27 @@
 @media (max-width: 560px) {
   /* 窄屏上为实际显示的迷你电台留出一行，其他宽度与签名并排。 */
   .radio:not([hidden]) ~ .site-footer:not(.reading-dock) {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    --player-space: 76px;
+  }
+}
+/* With no side column, keep the player on the progress row, clear of text
+   and code. The same audio element stays mounted throughout navigation. */
+body:has(.reading-layout:not([data-outline="side"])) .radio {
+  --radio-bottom: calc(var(--reading-dock-space, 45px) + var(--reading-keyboard-inset, 0px) - 43px);
+  right: max(50% - 610px, 12px + env(safe-area-inset-right, 0px));
+}
+body:has(.reading-layout:not([data-outline="side"])) .radio-mini {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+body:has(.reading-layout:not([data-outline="side"])) .radio-caption { display: none; }
+body:has(.reading-layout:not([data-outline="side"])) .radio:not([hidden]) ~ .reading-dock {
+  --reading-radio-space: 94px;
+}
+@media (max-width: 760px) {
+  body:has(.reading-layout:not([data-outline="side"])) .radio:not([hidden]) ~ .reading-dock {
+    --reading-radio-space: 46px;
   }
 }
 @media print { .radio { display: none; } }

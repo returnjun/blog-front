@@ -4,6 +4,7 @@ import { validateLength } from './studio-text.js';
 import { commentSetting } from './studio-discussion.js';
 import { createInlineMediaEditor } from './inline-media-editor.js';
 import { articlePreviewButton } from './studio-article-preview.js';
+import { articleSeoEditor } from './studio-article-seo.js';
 import { renderArticleMarkdown } from './article-markdown.js';
 import { articleShelf, articleShelfTitles, articleTypes as types, articleVisibility as visibility,
   articleListUrl, articleEditorUrl, readArticleFilters, readArticleShelf } from './studio-article-shelves.js';
@@ -705,7 +706,18 @@ async function renderEditor(root, ctx) {
   const footer = el('section', null, 'sc-savebar st-panel');
   footer.append(report, conflict, actions);
   grid.append(page, settings);
-  form.append(header, plan, grid, footer);
+  const seo = section === 'articles' ? articleSeoEditor({
+    api, signal, record: () => record,
+    article: () => ({
+      title: controls.title.value, summary: controls.summary.value, slug: controls.slug.value.trim(),
+      bodyMarkdown: controls.bodyMarkdown.value, coverMediaId: controls.coverMediaId.value
+    }),
+    onChange: () => { statusLine(); note(''); },
+    onSave: () => perform('seo')
+  }) : null;
+  form.append(header, plan);
+  if (seo) form.append(seo.panel);
+  form.append(grid, footer);
   root.replaceChildren(form);
   let revision = 0, savedRevision = 0, pending, timer, locked = false, blocked = false, generatedSlug;
   let activeAction, dueTimer;
@@ -783,6 +795,7 @@ async function renderEditor(root, ctx) {
     flash(message, { tone: 'error', signal });
   }
   function dirty() { return revision !== savedRevision; }
+  function anyChanges() { return dirty() || !!seo?.dirty(); }
   function validateTime() {
     return refreshTime?.(record, planning(), controls.visibility.value) || '';
   }
@@ -794,7 +807,7 @@ async function renderEditor(root, ctx) {
   function statusLine() {
     const state = [statusOf(record)];
     if (record.id) state.push('版本 ' + record.version);
-    state.push(bodyUploading ? '媒体上传中…' : pending || locked ? '正在提交…' : dirty() ? '有未保存修改' : record.id ? '已保存' : '尚未保存');
+    state.push(bodyUploading ? '媒体上传中…' : pending || locked ? '正在提交…' : anyChanges() ? '有未保存修改' : record.id ? '已保存' : '尚未保存');
     savedState.textContent = state.join(' · ');
   }
   function renderPlan() {
@@ -888,6 +901,7 @@ async function renderEditor(root, ctx) {
       actions.append(read);
     }
     page.disabled = settings.disabled = locked || blocked;
+    seo?.refresh(locked || blocked || bodyUploading);
     statusLine();
   }
   function refreshAddress() {
@@ -941,7 +955,7 @@ async function renderEditor(root, ctx) {
         compare.append(row);
       }
       const adopt = button(latest.deletedAt ? '载入已回收的版本' : '应用选择，继续编辑', async () => {
-        if (latest.deletedAt && dirty() && !await ask({
+        if (latest.deletedAt && anyChanges() && !await ask({
           title: '载入回收站中的版本？', message: '这' + (section === 'articles' ? '篇文章' : '项内容') + '已被回收。载入后，本页未保存的修改会丢失。',
           confirmLabel: '舍弃并载入', cancelLabel: '保留修改', tone: 'danger', signal
         })) return;
@@ -1013,7 +1027,7 @@ async function renderEditor(root, ctx) {
         const updated = await api(endpoint, { method, body: data, signal });
         if (signal.aborted) return false;
         accept(updated, snapshot, generation);
-        if (automatic && !dirty()) saved('草稿已自动保存。', true);
+        if (automatic && !dirty()) saved(seo?.dirty() ? '正文已自动保存，SEO 待手动保存。' : '草稿已自动保存。', true);
         return true;
       } catch (error) {
         await failed(error);
@@ -1035,6 +1049,11 @@ async function renderEditor(root, ctx) {
       if (!signal.aborted && !locked && !blocked && !bodyUploading && !reading && dirty() && draft()) await save(true);
     }, 1100);
   }
+  async function saveSeo() {
+    if (!seo?.dirty() || await seo.save()) return true;
+    if (!signal.aborted) warn('SEO 尚未保存，请核对搜索展示设置。');
+    return false;
+  }
   async function perform(action) {
     if (signal.aborted) return;
     if (planning() && action === 'save') {
@@ -1053,7 +1072,7 @@ async function renderEditor(root, ctx) {
       const message = '「' + label + '」' + (trash ? '将移入回收站，之后可以恢复。' : '下线后访客将无法访问，之后可以重新发布。');
       if (!await ask({
         title: trash ? '移入回收站？' : '下线' + spec.name + '？', tone: 'danger', signal,
-        message: message + (record.scheduledAt ? '定时发布也会取消。' : '') + (dirty() ? '本页未保存的修改会丢失。' : ''),
+        message: message + (record.scheduledAt ? '定时发布也会取消。' : '') + (anyChanges() ? '本页未保存的修改会丢失。' : ''),
         confirmLabel: trash ? '移入回收站' : '确认下线', cancelLabel: '取消'
       })) { if (!signal.aborted) schedule(); return; }
     }
@@ -1066,8 +1085,9 @@ async function renderEditor(root, ctx) {
       warn(editorLengthError() || (label ? '请检查「' + label + '」，' + hint : '请检查标出的内容。'));
       return;
     }
+    if (seo?.dirty() && ['save', 'publish', 'schedule', 'seo'].includes(action) && !seo.validate()) return;
     const wasNew = !record.id;
-    const needsSave = wasNew || dirty();
+    const needsSave = wasNew || anyChanges();
     const focused = document.activeElement;
     locked = true;
     activeAction = action;
@@ -1076,6 +1096,13 @@ async function renderEditor(root, ctx) {
     try {
       if (pending && !await pending) return;
       if (signal.aborted) return;
+      if (action === 'seo') {
+        if (await saveSeo()) {
+          note(dirty() ? 'SEO 已保存，正文修改仍待保存。' : 'SEO 已保存。');
+          flash('SEO 已保存', { signal });
+        }
+        return;
+      }
       if (action === 'schedule') {
         const data = payload();
         ensureSlug(data);
@@ -1087,6 +1114,18 @@ async function renderEditor(root, ctx) {
         })) return;
         const ids = await allowPublicMedia('schedule');
         if (!ids || signal.aborted) return;
+        // 新文章有自定义 SEO 时先落草稿，确保不收录设置生效后才能进入定时发布队列。
+        if (seo?.dirty() && !record.id) {
+          const draftData = { ...data };
+          delete draftData.publicationTime;
+          const created = await api(path, { method: 'POST', body: draftData, signal });
+          if (signal.aborted) return;
+          record = created;
+          fillControl(controls.slug, created.slug);
+          syncArticleLocation();
+          data.version = created.version;
+        }
+        if (!await saveSeo()) return;
         if (ids.length) data.publicMedia = ids;
         const endpoint = path + (record.id ? '/' + record.id : '') + '/schedule';
         const updated = await api(endpoint, { method: 'POST', body: data, signal });
@@ -1111,7 +1150,10 @@ async function renderEditor(root, ctx) {
       if (action === 'save' || action === 'publish') {
         // 已公开文章在保存时即对访客生效；草稿则等到作者点击发布再确认。
         const approved = record.status === 'PUBLISHED' && dirty() ? await allowPublicMedia() : [];
-        if (!approved || !await save(false, approved)) return;
+        if (!approved) return;
+        if (seo && record.status === 'PUBLISHED' && record.visibility === 'PRIVATE' &&
+            controls.visibility.value === 'PUBLIC' && !await saveSeo()) return;
+        if (!await save(false, approved) || !await saveSeo()) return;
         if (action === 'save') {
           if (needsSave) saved(wasNew ? spec.name + '草稿已保存。' : spec.name + '修改已保存。');
           else {
@@ -1136,6 +1178,7 @@ async function renderEditor(root, ctx) {
       locked = false;
       if (!signal.aborted) {
         refreshActions();
+        if (action === 'seo') schedule();
         if (!blocked && document.activeElement === document.body) {
           const target = form.contains(focused) ? focused : actions.querySelector('[data-action="' + action + '"]') || actions.querySelector('.st-primary');
           target?.focus({ preventScroll: true });
@@ -1161,6 +1204,7 @@ async function renderEditor(root, ctx) {
       if (previous !== planning()) refreshActions();
     }
     statusLine();
+    seo?.drawPreview();
     if (!blocked) {
       const error = editorLengthError() || validateTime();
       note(error, !!error);
@@ -1173,7 +1217,7 @@ async function renderEditor(root, ctx) {
     event.preventDefault();
     if (!event.repeat && !event.isComposing) perform('save');
   });
-  onDirty(() => dirty() || locked || bodyUploading || !!pending);
+  onDirty(() => anyChanges() || locked || bodyUploading || !!pending);
   onLeave(async () => {
     if (bodyUploading || locked) {
       flash(bodyUploading ? '请等待媒体上传结束' : '请等待当前提交结束', { tone: 'info', signal });
@@ -1181,12 +1225,13 @@ async function renderEditor(root, ctx) {
     }
     clearTimeout(timer);
     if (pending) await pending;
-    if (!dirty()) return true;
-    if (!blocked && draft() && await save(true) && !dirty()) return true;
+    if (!anyChanges()) return true;
+    if (!blocked && dirty() && draft() && await save(true) && !anyChanges()) return true;
     // 自动保存可能刚触发重新登录，不能在登录页再次询问是否放弃草稿。
     if (ctx.isSessionLocked?.()) return false;
     return ask({
-      title: '放弃未保存的修改？', message: '离开后，本页未保存的' + spec.name + '修改会丢失。',
+      title: '放弃未保存的修改？', message: seo?.dirty() ? '离开后，未保存的 SEO 和其他本地修改会丢失。' :
+        '离开后，本页未保存的' + spec.name + '修改会丢失。',
       confirmLabel: '放弃并离开', cancelLabel: '继续编辑', tone: 'danger', signal
     });
   });

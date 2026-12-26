@@ -9,7 +9,6 @@ import { entryCard } from './decision-thread.js';
 const size = 12;
 
 export async function renderDecisionBoard(main, { url, signal, settings, navigate }) {
-  document.title = '做个大决定 · 春日部邮局';
   const today = dayAtSite(Date.now(), settings?.site_timezone);
   const params = url.searchParams;
   const selected = validDate(params.get('date')) ? params.get('date') : null;

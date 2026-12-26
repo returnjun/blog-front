@@ -1,4 +1,6 @@
 import { ask, flash } from './studio-feedback.js';
+import { validateLength } from './studio-text.js';
+import { isFriendUrl } from './friend-links.js';
 
 const mediaPageSize = 20;
 const mediaStatus = { READY: '已就绪', UPLOADING: '上传中', DELETING: '删除中' };
@@ -229,6 +231,146 @@ async function media(ctx, state) {
   state.fields.replaceChildren(heading('媒体库'), uploadPanel, list);
 }
 
+async function friendLinks(ctx, state) {
+  const endpoint = '/admin/friend-links';
+  const { api, signal } = ctx;
+  let items = await api(endpoint, { signal });
+  if (signal.aborted) return;
+  let changed = () => false;
+  guardChanges(ctx, state, () => changed());
+
+  function showList() {
+    changed = () => false;
+    const header = heading('友链管理');
+    const add = button('添加友链', () => edit());
+    add.classList.add('st-primary');
+    header.append(add);
+    const list = panel();
+    state.fields.replaceChildren(header, list);
+    if (!items.length) {
+      list.classList.add('mg-friend-empty');
+      const chat = node('a', 'st-text-link', '打开对话');
+      chat.href = '/admin/ai';
+      const hint = node('p', 'mg-hint', '你也可以');
+      hint.append(chat, '，把朋友的网站名称和网址告诉 AI。');
+      list.append(node('h2', '', '还没有友链'), node('p', '', '添加朋友的网站后，可以随时在首页显示或隐藏。'), hint);
+      return;
+    }
+    const visible = items.filter(item => item.visible).length;
+    const summary = node('div', 'st-head mg-friend-summary');
+    summary.append(node('h2', '', '全部友链（' + items.length + '）'),
+      node('span', 'mg-meta', '首页展示 ' + visible + ' 条 · 已隐藏 ' + (items.length - visible) + ' 条'));
+    list.append(summary);
+    for (const item of items) {
+      const row = node('article', 'mg-friend-row');
+      const info = node('div', 'mg-item');
+      const title = node('div', 'st-actions');
+      title.append(node('h3', '', item.name), node('span', 'st-status', item.visible ? '首页展示' : '已隐藏'),
+        node('span', 'mg-meta', '#' + item.id + ' · 排序 ' + item.sortOrder));
+      info.append(title);
+      if (isFriendUrl(item.url)) {
+        const site = node('a', 'mg-friend-url', item.url);
+        site.href = item.url;
+        site.target = '_blank';
+        site.rel = 'noopener noreferrer';
+        info.append(site);
+      }
+      if (item.description) info.append(node('p', 'mg-meta', item.description));
+      const actions = node('div', 'mg-actions');
+      const toggle = button(item.visible ? '隐藏' : '显示', () => {
+        const { name, url, description, sortOrder, visible } = item;
+        save(item, { name, url, description, sortOrder, visible: !visible }, toggle);
+      });
+      const del = button('删除', async () => {
+        if (!await ask({
+          title: '删除友链？', message: '将永久删除「' + item.name + '」的友链。如果只是暂时不想展示，可以选择隐藏。',
+          confirmLabel: '确认删除', tone: 'danger', icon: 'link', signal
+        })) return;
+        await state.run(async () => {
+          await api(endpoint + '/' + item.id + '?version=' + item.version, { method: 'DELETE', signal });
+          if (signal.aborted) return;
+          items = items.filter(other => other.id !== item.id);
+          showList();
+          state.message('已删除友链「' + item.name + '」。');
+        }, del, '删除中…');
+      });
+      del.classList.add('mg-remove');
+      actions.append(button('编辑', () => edit(item)), toggle, del);
+      row.append(info, actions);
+      list.append(row);
+    }
+  }
+
+  function save(item, data, trigger) {
+    return state.run(async () => {
+      const saved = await api(item ? endpoint + '/' + item.id : endpoint, {
+        method: item ? 'PUT' : 'POST', body: item ? { ...data, version: item.version } : data, signal
+      });
+      if (signal.aborted) return;
+      items = items.filter(other => other.id !== saved.id);
+      items.push(saved);
+      items.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+      showList();
+      state.message('「' + saved.name + '」' + (saved.visible ? '已在首页展示。' : '已隐藏。'));
+    }, trigger);
+  }
+
+  function edit(item) {
+    state.clearError();
+    const box = panel();
+    const form = node('form', 'mg-friend-form');
+    const name = input('name', item?.name);
+    const url = input('url', item?.url, 'url');
+    name.required = url.required = true;
+    url.placeholder = 'https://';
+    url.spellcheck = false;
+    const description = node('textarea');
+    description.name = 'description';
+    description.rows = 3;
+    description.value = item?.description || '';
+    const sortOrder = input('sortOrder', item?.sortOrder ?? 0, 'number');
+    sortOrder.min = '0';
+    sortOrder.max = '9999';
+    sortOrder.required = true;
+    const visible = input('visible', '', 'checkbox');
+    visible.checked = item?.visible ?? true;
+    const show = node('label', 'mg-friend-show');
+    show.append(visible, '在首页展示');
+    const actions = node('div', 'mg-actions');
+    const submitLink = submit('保存友链');
+    actions.append(button('取消', () => ctx.go(endpoint)), submitLink);
+    form.append(field('网站名称', name), field('网站地址', url), field('网站简介（选填）', description),
+      field('排序', sortOrder, '0 到 9999，数字越小越靠前。'), show, actions);
+    const values = () => [name.value, url.value, description.value, sortOrder.value, visible.checked];
+    const initial = values();
+    changed = () => values().some((value, i) => value !== initial[i]);
+    form.addEventListener('input', ({ target }) => {
+      state.clearError();
+      if (target === name) {
+        validateLength(name, '网站名称', 60);
+        if (!name.value.trim()) name.setCustomValidity('请填写网站名称。');
+      } else if (target === description) {
+        validateLength(description, '网站简介', 160);
+      } else if (target === url && !validateLength(url, '网站地址', 1000) && !isFriendUrl(url.value.trim())) {
+        url.setCustomValidity('请填写以 https:// 或 http:// 开头的完整网址，不能含账号和密码。');
+      }
+      target.setAttribute('aria-invalid', String(!target.validity.valid));
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      save(item, {
+        name: name.value.trim(), url: url.value.trim(), description: description.value.trim(),
+        sortOrder: sortOrder.valueAsNumber, visible: visible.checked
+      }, submitLink);
+    });
+    box.append(form);
+    state.fields.replaceChildren(heading(item ? '编辑友链' : '添加友链'), box);
+    window.scrollTo(0, 0);
+    name.focus({ preventScroll: true });
+  }
+  showList();
+}
+
 async function settings(ctx, state) {
   const endpoint = '/admin/settings';
   const [initial, providers] = await Promise.all([
@@ -349,7 +491,7 @@ export async function renderManagement(root, ctx) {
   }, true);
   fields.append(node('p', 'mg-hint', '正在读取…'));
   try {
-    await ({ media, settings })[ctx.section](ctx, state);
+    await ({ media, settings, 'friend-links': friendLinks })[ctx.section](ctx, state);
   } catch (error) {
     if (ctx.signal.aborted) return;
     state.message(error.message, true);

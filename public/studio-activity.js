@@ -1,7 +1,7 @@
 const DAY = 86400000;
 const groups = [
   ['全部', ''], ['文章', 'ARTICLE_'], ['作品与工具', 'PROJECT_|TOOL_'],
-  ['对话', 'AI_'], ['相册', 'ALBUM_'], ['媒体与音乐', 'MEDIA_|MUSIC_'], ['站点管理', 'COMMENT_|CATEGORY_|SETTING_']
+  ['对话', 'AI_'], ['相册', 'ALBUM_'], ['媒体与音乐', 'MEDIA_|MUSIC_'], ['站点管理', 'COMMENT_|CATEGORY_|SETTING_|FRIEND_LINK_']
 ];
 
 // Dates from the API are Beijing calendar days. Use UTC only as a date counter so

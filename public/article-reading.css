@@ -1,7 +1,17 @@
 .reading-page {
   --reading-rail: clamp(194px, 18vw, 232px);
   --reading-gap: clamp(20px, 2.3vw, 32px);
-  max-width: 836px;
+  --reading-side: 0px;
+  --reading-spread: .5;
+  --reading-margins: clamp(40px, 8vw, 128px);
+  --reading-standard: min(100% - var(--reading-margins), 836px + var(--reading-side));
+  --reading-room: calc(100% - clamp(12px, 3vw, 48px) - var(--reading-standard));
+  /* Reserve the widest part of an ultrawide screen for the second half of the slider. */
+  width: calc(var(--reading-standard) + min(600px, var(--reading-room)) * var(--reading-spread)
+    + max(0px, var(--reading-room) - 600px) * max(0, 2 * var(--reading-spread) - 1));
+}
+@media (max-width: 700px) {
+  .reading-page { --reading-margins: 28px; }
 }
 .reading-layout {
   display: flex;
@@ -9,24 +19,24 @@
   gap: 12px;
 }
 .reading-page > .rd-thread {
-  width: 100%;
+  width: calc(100% - var(--reading-side));
   max-width: none;
   margin-inline: 0;
 }
-@media (min-width: 960px) {
-  .reading-page:has(.reading-tools) { max-width: 1100px; }
-  .reading-layout:has(> .reading-tools) {
-    display: grid;
-    grid-template: 'letter outline' auto / minmax(0, 1fr) var(--reading-rail);
-    gap: var(--reading-gap);
-    align-items: start;
-  }
-  .reading-layout > .reading-tools { grid-area: outline; }
-  .reading-layout > .reading-letter { grid-area: letter; }
-  .reading-page:has(.reading-tools) > .rd-thread { width: calc(100% - var(--reading-rail) - var(--reading-gap)); }
+.reading-page:has(> [data-outline="side"]) {
+  --reading-side: calc(var(--reading-rail) + var(--reading-gap));
 }
+.reading-layout[data-outline="side"] {
+  display: grid;
+  grid-template: 'letter outline' auto / minmax(0, 1fr) var(--reading-rail);
+  gap: var(--reading-gap);
+  align-items: start;
+}
+.reading-layout > .reading-tools { grid-area: outline; }
+.reading-layout > .reading-letter { grid-area: letter; }
 .reading-letter {
-  --letter-gutter: clamp(22px, 3.8vw, 52px);
+  --letter-padding: clamp(22px, 3.8vw, 52px);
+  --letter-gutter: calc(var(--letter-padding) - (var(--letter-padding) - clamp(10px, 2.1vw, 32px)) * var(--reading-spread, 0));
   --letter-seal: #9b533e;
   width: 100%;
   min-width: 0;
@@ -162,7 +172,7 @@
 .reading-letter .article-media figcaption { font-size: .84em; line-height: 1.6; }
 
 @media (max-width: 600px) {
-  .reading-letter { --letter-gutter: clamp(16px, 5vw, 25px); }
+  .reading-letter { --letter-padding: clamp(16px, 5vw, 25px); }
   .reading-letter > header { padding-top: 14px; }
   .reading-masthead { gap: 8px; }
   .reading-postmark { width: 86px; height: 53px; }

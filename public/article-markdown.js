@@ -69,8 +69,31 @@ markdown.renderer.rules.article_figure = (tokens, i) => {
   return '<figure class="article-media">' + content + (caption ? '<figcaption>' + escape(caption) + '</figcaption>' : '') + '</figure>\n';
 };
 
-export function renderArticleMarkdown(source, withMedia = true) {
-  return markdown.render(source, { articleMedia: withMedia });
+// 仅在公开阅读时补充缺失的说明，优先使用图片题注，不改写原始 Markdown 和编辑器数据。
+markdown.core.ruler.push('reading_image_labels', state => {
+  if (!state.env.imageContext) return;
+  let index = 0;
+  const fallback = () => state.env.imageContext + ' · 配图 ' + index;
+  for (const token of state.tokens) {
+    if (token.type === 'article_figure' && token.meta.media.kind === 'image') {
+      index++;
+      const media = token.meta.media;
+      if (!media.alt.trim()) media.alt = media.caption || fallback();
+    }
+    if (token.type !== 'inline') continue;
+    for (const image of token.children) {
+      if (image.type !== 'image') continue;
+      index++;
+      if (image.content.trim()) continue;
+      const label = new state.Token('text', '', 0);
+      label.content = image.attrGet('title') || fallback();
+      image.children = [label];
+    }
+  }
+});
+
+export function renderArticleMarkdown(source, withMedia = true, imageContext = '') {
+  return markdown.render(source, { articleMedia: withMedia, imageContext });
 }
 
 function sourceLineStarts(source) {

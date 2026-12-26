@@ -1,20 +1,15 @@
-import { node, icon, link, crumb, itemTitle, itemMeta, tags, media, formatFor } from './catalog-elements.js';
+import { node, icon, link, crumb, itemTitle, itemMeta, tags, media, formatFor, actionUrl } from './catalog-elements.js';
 import { renderArticleMarkdown } from './article-markdown.js';
 import { enableArticleImageViewer } from './article-image-viewer.js';
 
 function action(label, raw, localAllowed = false) {
-  if (typeof raw !== 'string' || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return null;
-  const local = localAllowed && /^\/(?!\/)/.test(raw);
-  if (!local && !/^https?:\/\//i.test(raw)) return null;
-  try {
-    const target = new URL(raw, location.origin);
-    if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) return null;
-    const a = link(label, target.href, 'cat-button');
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.append(icon('arrow'));
-    return a;
-  } catch { return null; }
+  const href = actionUrl(raw, localAllowed);
+  if (!href) return null;
+  const a = link(label, href, 'cat-button');
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.append(icon('arrow'));
+  return a;
 }
 
 function disableNavigation(anchor) {
@@ -72,7 +67,7 @@ export function renderArticleLetter(item, {
   if (cover) article.append(cover);
   const body = node('div', 'cat-markdown');
   const template = document.createElement('template');
-  template.innerHTML = renderArticleMarkdown(item.bodyMarkdown || item.description || '', section === 'articles');
+  template.innerHTML = renderArticleMarkdown(item.bodyMarkdown || item.description || '', section === 'articles', preview ? '' : title);
   if (preview) {
     const publicBase = new URL(about ? '/about' : '/articles/' + encodeURIComponent(item.slug || ''), location.origin);
     for (const anchor of header.querySelectorAll('a[href]')) disableNavigation(anchor);

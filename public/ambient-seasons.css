@@ -1,0 +1,85 @@
+.ambient-seasonal { inset: 0; }
+.ambient-speck {
+  left: var(--x);
+  top: var(--still-y);
+  width: calc(var(--size) + var(--extra, 0px));
+  aspect-ratio: 1;
+  background: var(--shape, none) center / contain no-repeat;
+  opacity: .88;
+  transform: translateX(-50%) rotate(var(--angle, -35deg));
+  --wind: calc(1.8 * var(--sway));
+  --out: calc(-50% + var(--wind));
+  --back: calc(-50% - var(--wind));
+}
+.ambient-speck:nth-child(even) { --angle: 60deg; }
+.ambient-speck:nth-child(3n) { --angle: 135deg; }
+.ambient-speck:nth-child(5n) { --angle: -120deg; }
+
+[data-cycle="spring"] .ambient-seasonal {
+  --extra: 3px;
+  --shape: url('/assets/ambient-petal.svg');
+  --flight: cherry-tumble;
+}
+[data-cycle="autumn"] .ambient-seasonal {
+  --extra: 6px;
+  --shape: url('/assets/ambient-leaf.svg');
+  --flight: maple-tumble;
+}
+[data-cycle="summer"] .ambient-speck {
+  width: calc(var(--size) * .45);
+  border-radius: 50%;
+  background: #fff8a2;
+  box-shadow: 0 0 0 1px #b2b54bbc, 0 0 4px 2px #f9f880, 0 0 12px 5px #d3ea6799;
+  opacity: .7;
+}
+[data-cycle="summer"]:is([data-light="dusk"], [data-light="night"]) .ambient-speck {
+  background: #ffffc8;
+  box-shadow: 0 0 3px 1px #fff874, 0 0 9px 3px #e4ed62b5, 0 0 20px 6px #b8ef6547;
+}
+
+/* Keep a few trails in the visible paper margins on phones. */
+@media (max-width: 700px) {
+  .ambient-speck { --wind: calc(.45 * var(--sway)); }
+  .ambient-speck:nth-child(4n+1) { left: 7px; }
+  .ambient-speck:nth-child(4n+2) { left: calc(100% - 7px); }
+  .ambient-seasonal .ambient-speck:nth-child(n+11) { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where([data-cycle="spring"], [data-cycle="autumn"]) .ambient-speck {
+    top: 0;
+    rotate: var(--angle, -35deg);
+    animation: var(--flight) var(--fall) linear var(--phase) infinite;
+  }
+  :where([data-cycle="summer"]) .ambient-speck {
+    animation: firefly-roam var(--fall) ease-in-out var(--phase) infinite,
+      firefly-glow calc(var(--fall) / 3) ease-in-out var(--phase) infinite;
+  }
+  @keyframes cherry-tumble {
+    0%   { translate: -50% -24px; transform: rotate(0) scaleX(.85); }
+    23%  { translate: var(--out) 22vh; transform: rotate(90deg) scaleX(.4); }
+    43%  { translate: var(--back) 42vh; transform: rotate(125deg) scaleX(1); }
+    67%  { translate: var(--out) 66vh; transform: rotate(240deg) scaleX(.6); }
+    83%  { translate: -50% 82vh; transform: rotate(320deg) scaleX(.95); }
+    100% { translate: var(--back) 105vh; transform: rotate(415deg) scaleX(.5); }
+  }
+  @keyframes maple-tumble {
+    0%   { translate: -50% -24px; transform: rotate(-22deg); }
+    20%  { translate: var(--out) 17vh; transform: rotate(58deg) scaleY(.8); }
+    39%  { translate: var(--back) 39vh; transform: rotate(-36deg); }
+    59%  { translate: var(--out) 57vh; transform: rotate(50deg) scaleY(.48); }
+    80%  { translate: var(--back) 82vh; transform: rotate(162deg); }
+    100% { translate: -50% 105vh; transform: rotate(235deg) scaleY(.72); }
+  }
+  @keyframes firefly-roam {
+    0%, 100% { transform: translate(-50%, 0); }
+    24% { transform: translate(var(--out), -5vh); }
+    46% { transform: translate(var(--back), -9vh); }
+    72% { transform: translate(var(--out), 4vh); }
+  }
+  @keyframes firefly-glow {
+    0%, 100% { opacity: .23; }
+    44% { opacity: .96; }
+    72% { opacity: .46; }
+  }
+}

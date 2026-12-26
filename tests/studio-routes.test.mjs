@@ -21,9 +21,9 @@ test('文章目录忽略旧分类参数，保留类型、关键词、标签和�
   assert.equal(pageUrl('articles', new URLSearchParams('categoryId=3')), '/articles');
 });
 
-test('访客页和写作台在前端独立提供，旧页面路径不会转发', { timeout: 12000 }, async t => {
+test('后端不可用时访客页返回可重试的 503，写作台仍可打开，旧路径仍为 404', { timeout: 12000 }, async t => {
   const service = spawn(process.execPath, [server], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0' },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', PUBLIC_ORIGIN: '', BACKEND_ORIGIN: 'http://127.0.0.1:0' },
     windowsHide: true, stdio: ['ignore', 'pipe', 'inherit']
   });
   const exited = once(service, 'exit');
@@ -39,21 +39,26 @@ test('访客页和写作台在前端独立提供，旧页面路径不会转发',
   const address = banner.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
   assert.ok(address, banner);
   const studio = await readFile(new URL('../public/studio.html', import.meta.url), 'utf8');
-  const home = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   for (const route of ['/admin', '/admin/', '/admin/index.html', '/admin/articles/new',
     '/admin/drafts', '/admin/drafts/?page=2', '/admin/articles?inTrash=true', '/admin/comments', '/admin/comments?page=2',
-    '/admin/ai', '/admin/ai?conversation=18', '/admin/music',
+    '/admin/ai', '/admin/ai?conversation=18', '/admin/music', '/admin/friend-links', '/admin/friend-links/',
     '/admin/articles/18', '/admin/tools/2', '/admin/projects?page=2', '/admin/media', '/admin/settings']) {
     const response = await fetch(new URL(route, address));
     assert.equal(response.status, 200, route);
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex', route);
     assert.equal(await response.text(), studio, route);
   }
-  assert.equal(await (await fetch(address)).text(), home);
-  assert.equal(await (await fetch(new URL('/decisions?date=2026-12-13', address))).text(), home);
-  assert.equal(await (await fetch(new URL('/reader?next=/articles/example', address))).text(), home);
-  for (const route of ['/tools', '/tools/focus/', '/tools/future-letter', '/catalog/tools/focus', '/articles?publishedDate=2026-12-20']) {
-    assert.equal(await (await fetch(new URL(route, address))).text(), home, route);
+  for (const route of ['/', '/decisions?date=2026-12-13', '/reader?next=/articles/example',
+    '/tools', '/tools/focus/', '/tools/future-letter', '/catalog/tools/focus', '/articles?publishedDate=2026-12-20']) {
+    const response = await fetch(new URL(route, address));
+    assert.equal(response.status, 503, route);
+    assert.equal(response.headers.get('retry-after'), '60', route);
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex', route);
+    const html = await response.text();
+    assert.match(html, /<h1>暂时无法读取<\/h1>/);
+    assert.doesNotMatch(html, /public-snapshot|rel="canonical"/);
   }
+  assert.equal((await fetch(new URL('/sitemap.xml', address))).status, 503);
   for (const route of ['/tools/unknown', '/tools/focus/other', '/admin/admin.js', '/admin/admin.css', '/admin/unknown', '/admin/categories', '/admin/categories/', '/admin/drafts/18', '/missing-asset.css']) {
     const response = await fetch(new URL(route, address));
     assert.equal(response.status, 404, route);

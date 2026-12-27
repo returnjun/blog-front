@@ -1,17 +1,64 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { completedRequest, composerState, payloadFor, processing, recoverableTask, submitPath, taskPath, taskSummary } from '../public/studio-ai-tasks.js';
+import { attachLongMessage, completedRequest, composerState, payloadFor, processing, recoverableTask, submitPath, taskPath, taskSummary } from '../public/studio-ai-tasks.js';
 
-test('聊天长度按去除首尾空白后的提交内容判断，超长时保留草稿但不能发送', () => {
+test('消息恰好达到 12000 时继续作为正文，超过后旧草稿原文转为 TXT 且可以发送', () => {
   const draft = { content: ' \n ', images: [], attachments: [] };
   assert.deepEqual(composerState(draft), { hasContent: false, canSend: false, overLimit: false });
-  draft.attachments.push({id: 1});
+  draft.attachments.push({ id: 1, size: 8, name: '参考.txt' });
   assert.equal(composerState(draft).canSend, true);
   draft.content = ' \n ' + '信'.repeat(11998) + '📮  ';
+  assert.equal(attachLongMessage(draft), false);
   assert.equal(composerState(draft).canSend, true);
   draft.content += '请不要发布';
-  assert.deepEqual(composerState(draft), { hasContent: true, canSend: false, overLimit: true });
-  assert.ok(draft.content.endsWith('请不要发布'));
+  const original = draft.content;
+  assert.equal(attachLongMessage(draft), true);
+  assert.deepEqual(composerState(draft), { hasContent: true, canSend: true, overLimit: false });
+  assert.equal(draft.content, '');
+  const restored = JSON.parse(JSON.stringify(draft));
+  assert.equal(restored.attachments[1].localText, original);
+  assert.equal(restored.attachments[1].size, Buffer.byteLength(original));
+  assert.equal(attachLongMessage(restored), false);
+  assert.throws(() => payloadFor(restored), /尚未上传/);
+});
+
+test('粘贴资料时保留已有要求，多份同名长文有独立名称，上传前不改变原有附件', () => {
+  const draft = { content: '', images: [], attachments: [{id: 7, name: '长文.txt', size: 10}] };
+  const remaining = '请概括。';
+  for (const text of ['a'.repeat(12000), '唐'.repeat(12001)]) {
+    draft.content = text + remaining;
+    assert(attachLongMessage(draft, { text, remaining }));
+    assert.equal(draft.content, remaining);
+    assert.equal(draft.attachments.at(-1).localText, text);
+  }
+  assert.deepEqual(draft.attachments.map(f => f.name), ['长文.txt', '长文-2.txt', '长文-3.txt']);
+});
+
+test('图片与文件合计满四个时保留原文，腾出位置后只转换粘贴的长文', () => {
+  const text = '信'.repeat(12001);
+  const remaining = '帮我总结';
+  const draft = { content: text + remaining, images: [1,2,3,4].map(id => ({id, size: 1})), attachments: [] };
+  assert.throws(() => attachLongMessage(draft, {text, remaining}), /4 个附件/);
+  assert.equal(draft.content, text + remaining);
+  assert.equal(draft.attachments.length, 0);
+  assert.equal(composerState(draft).canSend, false);
+  draft.images.pop();
+  assert(attachLongMessage(draft));
+  assert.equal(draft.content, remaining);
+  assert.equal(draft.attachments[0].localText, text);
+});
+
+test('UTF-8 合计按实际字节判断 12 MiB，正在回执核对的旧请求不能自动改写', () => {
+  const content = '📮'.repeat(7000);
+  const other = {id: 23, size: 12 * 1024 * 1024 - Buffer.byteLength(content) + 1};
+  const draft = { content, images: [], attachments: [other], pending: { requestId: 'outstanding' } };
+  assert.equal(attachLongMessage(draft), false);
+  draft.pending = null;
+  assert.throws(() => attachLongMessage(draft), /12 MiB/);
+  assert.equal(draft.content, content);
+  other.size--;
+  assert(attachLongMessage(draft));
+  assert.equal(draft.attachments[1].size, Buffer.byteLength(content));
 });
 
 test('首条消息直接受理，支持按其原始键只读查询，不需要空会话', () => {

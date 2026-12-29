@@ -1,0 +1,81 @@
+/* 仍由原生控件处理键盘、拖动和表单，强制颜色模式使用系统外观。 */
+input[type=range], input.postal-switch { accent-color: var(--green); }
+input.postal-switch { margin: 0; flex: none; cursor: pointer; }
+input[type=range]:disabled, input.postal-switch:disabled { cursor: default; }
+
+@media (forced-colors: none) {
+  input[type=range] {
+    --knob-size: 18px;
+    --knob: radial-gradient(circle closest-side, var(--red) 32%, var(--paper) 39% 72%, var(--green) 80%);
+    --knob-shadow: 0 1px 3px #20372e38;
+    --track: linear-gradient(90deg, transparent var(--range-fill, 0%), color-mix(in srgb, var(--line) 75%, var(--quiet)) 0),
+      repeating-linear-gradient(-55deg, var(--green) 0 8px, color-mix(in srgb, var(--green) 72%, var(--paper)) 8px 10px);
+    appearance: none;
+    background: transparent;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+  }
+  input[type=range]:enabled:is(:hover, :focus-visible, :active) {
+    --knob-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 14%, transparent);
+  }
+  /* 各浏览器会丢弃含未知伪元素的整组选择器。 */
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--track);
+  }
+  input[type=range]::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--track);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    appearance: none;
+    margin-top: calc((6px - var(--knob-size)) / 2);
+    width: var(--knob-size);
+    height: var(--knob-size);
+    border: 0;
+    border-radius: 50%;
+    background: var(--knob);
+    box-shadow: var(--knob-shadow);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: var(--knob-size);
+    height: var(--knob-size);
+    border: 0;
+    border-radius: 50%;
+    background: var(--knob);
+    box-shadow: var(--knob-shadow);
+  }
+  @media (pointer: coarse) {
+    input[type=range] { --knob-size: 22px; min-height: 38px; }
+  }
+
+  input.postal-switch {
+    appearance: none;
+    display: inline-grid;
+    align-items: center;
+    width: 36px;
+    height: 22px;
+    padding: 3px;
+    border: 1px solid var(--quiet);
+    border-radius: 12px;
+    background: var(--tint);
+  }
+  input.postal-switch::before {
+    content: '';
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--quiet);
+  }
+  input.postal-switch:checked { background: var(--green); border-color: var(--green); }
+  input.postal-switch:checked::before { background: var(--paper); transform: translateX(100%); }
+  input.postal-switch:enabled:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 13%, transparent); }
+  input[type=range]:disabled, input.postal-switch:disabled { opacity: .58; }
+  @media (prefers-reduced-motion: no-preference) {
+    input.postal-switch { transition: background-color .16s, border-color .16s; }
+    input.postal-switch::before { transition: transform .16s ease-out, background-color .16s; }
+  }
+}

@@ -1,0 +1,67 @@
+.st-secret { position: relative; display: flex; align-items: center; }
+.studio .st-secret input:is([type=password], [type=text]) { padding-inline-end: 46px; min-height: 44px; }
+.st-secret input::-ms-reveal { display: none; }
+.st-secret button {
+  position: absolute; inset-inline-end: 5px; border: 0; border-radius: 7px; width: 34px; height: 34px;
+  display: grid; place-items: center; color: var(--quiet); background: transparent;
+}
+.st-secret button:hover { background: var(--st-tint); color: var(--green); }
+.st-secret .icon { width: 18px; height: 18px; }
+.st-account-dialog {
+  width: min(452px, calc(100% - 24px)); padding: clamp(18px, 5vw, 26px);
+  max-height: calc(100dvh - 24px); overscroll-behavior: contain; scrollbar-width: thin;
+}
+.st-recovery-steps {
+  list-style: none; counter-reset: step; margin: 17px 0 0; padding: 0;
+  display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center;
+  color: var(--quiet); font-size: 13px;
+}
+.st-recovery-steps::before { content: ""; grid-area: 1 / 2; border-top: 1px dashed var(--st-mark); }
+.st-recovery-steps li { display: flex; align-items: center; gap: 7px; counter-increment: step; }
+.st-recovery-steps li::before {
+  content: counter(step); width: 22px; height: 22px; display: grid; place-items: center;
+  border-radius: 50%; font-weight: 750; background: var(--st-soft); border: 1px solid var(--line);
+}
+.st-recovery-steps [aria-current] { color: var(--green); font-weight: 700; }
+.st-recovery-steps [aria-current]::before { color: var(--paper); background: var(--green); border-color: var(--green); }
+.st-account-dialog h2 { display: flex; align-items: center; gap: 11px; font-size: 22px; }
+.st-account-dialog h2 .icon { width: 36px; height: 36px; padding: 8px; color: var(--green); background: var(--st-tint); border-radius: 10px; }
+.st-account-note { margin: 12px 0 19px; color: var(--quiet); font-size: 14px; overflow-wrap: anywhere; }
+.st-account-form, .st-account-form fieldset { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
+.st-account-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.st-account-form small, .st-recovery-entry small { font-size: 13px; color: var(--quiet); font-weight: 400; }
+.st-account-form .st-actions { border-top: 1px dashed var(--line); padding-top: 17px; margin-top: 4px; justify-content: flex-end; gap: 10px; }
+.st-account-form .st-btn { padding-inline: 19px; min-height: 41px; }
+/* 分步表单第一次提交后，下一步的新字段尚未验证。只高亮实际报告的错误。 */
+.st-account-form input:user-invalid:where(:not([aria-invalid], :hover, :focus)) { border-color: var(--st-control-line); }
+.st-account-form input[aria-invalid=true] { border-color: var(--red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 10%, transparent); }
+.st-account-error { font-size: 14px; margin: 0; padding: 8px 12px; background: color-mix(in srgb, var(--red) 7%, transparent); border-radius: 8px; }
+.st-account-error:empty { display: none; }
+.st-label-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.st-account-link { color: var(--green); font: inherit; font-size: 13px; padding: 3px 0; border: 0; background: transparent; }
+.st-account-link:enabled:hover { text-decoration: underline; text-underline-offset: 3px; }
+.st-recovery-entry {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  margin-bottom: 18px; padding: 11px 12px; border: 1px solid var(--st-soft-line);
+  border-radius: 11px; background: var(--st-soft); font-size: 14px;
+}
+.st-recovery-entry .icon { color: var(--green); width: 20px; height: 20px; }
+.st-recovery-entry small { display: block; overflow-wrap: anywhere; }
+.st-recovery-entry .st-btn { min-height: 35px; font-size: 13px; padding-inline: 9px; }
+#recovery-code { font-size: 20px; font-weight: 650; letter-spacing: .32em; font-variant-numeric: tabular-nums; }
+#recovery-code::placeholder { font-size: 14px; font-weight: 400; letter-spacing: normal; }
+@media (max-width: 600px) {
+  .studio .st-secret input:is([type=password], [type=text]), #recovery-email, #recovery-account { font-size: 16px; }
+  .st-account-form, .st-account-form fieldset { gap: 12px; }
+  .st-account-form .st-actions { display: grid; grid-template-columns: 1fr 1.5fr; }
+  .st-account-form .st-btn { padding-inline: 8px; }
+  .st-recovery-entry { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .st-recovery-entry .icon { display: none; }
+}
+@media (max-height: 670px) {
+  .st-account-dialog { padding-block: 14px; }
+  .st-account-note { margin: 8px 0 10px; font-size: 13px; }
+  .st-account-form, .st-account-form fieldset { gap: 9px; }
+  .st-account-form .st-actions { padding-top: 10px; margin-top: 0; }
+  .st-account-form .st-field { gap: 4px; }
+}

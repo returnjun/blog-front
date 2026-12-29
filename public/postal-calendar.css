@@ -1,0 +1,154 @@
+/* 原输入框负责手输、校验和表单提交，仅在日历可用时替换系统弹层入口。 */
+:is(.dc-board, .future-form, .studio) input.postal-date:is([type=date], [type=datetime-local]) {
+  appearance: none;
+  padding-inline-end: 37px;
+  background-image: url('/assets/date-card.svg');
+  background-position: right 9px center;
+  background-size: 21px;
+  background-repeat: no-repeat;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+input.postal-date::-webkit-calendar-picker-indicator { display: none; }
+input.postal-date::-webkit-date-and-time-value { text-align: start; min-height: 1.4em; }
+input.postal-date:disabled { cursor: default; }
+input.postal-date[aria-expanded=true] {
+  outline: 2px solid color-mix(in srgb, var(--green) 50%, transparent);
+  outline-offset: 2px;
+}
+.dc-time-head input.postal-date { min-width: 146px; }
+html:has(.postal-calendar[open]) { overflow: hidden; }
+.postal-calendar {
+  --pc-accent: color-mix(in srgb, var(--green) 72%, var(--paper));
+  --pc-pad: clamp(10px, 4vw, 17px);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(346px, 100vw - 20px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0 var(--pc-pad) 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  color: var(--ink);
+  background:
+    repeating-linear-gradient(-50deg, #c96c54 0 9px, transparent 9px 19px, var(--pc-accent) 19px 28px, transparent 28px 38px)
+      top / 100% 5px no-repeat,
+    linear-gradient(to bottom, color-mix(in srgb, var(--tint) 55%, var(--paper)), var(--paper) 96px);
+  box-shadow: 0 3px 0 -1px var(--paper), 0 4px 0 -1px var(--line), 0 13px 36px #19352c2b;
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.postal-calendar::backdrop { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.postal-calendar [hidden] { display: none; }
+.postal-calendar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 9px;
+  min-height: 34px;
+  font-weight: 600;
+}
+.postal-calendar button:enabled:hover { background: var(--tint); color: var(--green); }
+.postal-calendar button:disabled { opacity: .35; cursor: default; }
+.postal-calendar button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+.postal-calendar .cat-icon {
+  flex: none; width: 17px; height: 17px;
+  stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; fill: none;
+}
+.pc-header, .pc-footer, .pc-clock { display: flex; align-items: center; gap: 4px; }
+.pc-header { padding: 15px 0 10px; border-bottom: 1px dashed var(--line); }
+.pc-header::before {
+  content: ''; flex: none; width: 23px; height: 31px; background: url('/assets/mailbox.svg') center / contain no-repeat;
+}
+.pc-header .pc-heading { gap: 4px; padding: 0 5px; font-size: 18px; font-weight: 800; white-space: nowrap; }
+.pc-heading .cat-icon { width: 14px; transform: rotate(90deg); }
+.postal-calendar .pc-header input.pc-year {
+  width: 6em; padding: 4px 8px; background: var(--field); border: 1px solid var(--line);
+  border-radius: 6px; font-size: 17px; font-weight: 700; color: var(--ink);
+}
+.postal-calendar .pc-header input[aria-invalid=true] { border-color: var(--red); }
+.pc-header button:not(.pc-heading) { flex: 0 0 34px; color: var(--green); }
+.pc-header .pc-prev { margin-inline-start: auto; transform: rotate(180deg); }
+.pc-header :is(.pc-prev, .pc-next) { border: 1px solid var(--line); background: var(--field); }
+.pc-header .pc-close { color: var(--quiet); }
+.pc-grid, .pc-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; }
+.pc-week { padding-block: 12px 6px; font-weight: 600; font-size: 12px; color: var(--quiet); }
+.pc-week span:nth-last-child(-n + 2), .pc-grid button:is(:nth-child(7n), :nth-child(7n - 1)) { color: var(--red); }
+.pc-grid button { position: relative; font-size: 15px; min-height: 36px; }
+.pc-grid button.pc-other { color: var(--quiet); font-weight: 400; }
+.pc-grid [aria-current] { box-shadow: inset 0 0 0 1px var(--red); color: var(--red); }
+.pc-grid [aria-current]::after {
+  content: ''; position: absolute; width: 4px; height: 4px; border-radius: 50%; bottom: 4px; background: currentColor;
+}
+.postal-calendar button[aria-pressed=true], .postal-calendar .pc-done {
+  background: var(--green); color: var(--paper); box-shadow: none;
+}
+.postal-calendar button[aria-pressed=true]:hover, .postal-calendar .pc-done:hover {
+  background: var(--button-hover); color: var(--paper);
+}
+.postal-calendar button[aria-pressed=true]:focus-visible { outline: 1px dashed var(--paper); outline-offset: -4px; }
+.pc-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 12px; }
+.pc-months button { min-height: 48px; border: 1px solid var(--line); background: var(--field); }
+.pc-clock, .pc-footer { border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 10px; }
+.pc-clock > :first-child { margin-right: auto; font-weight: 600; font-size: 13px; color: var(--green); }
+.pc-clock .pc-colon { color: var(--quiet); font-weight: 700; }
+.postal-calendar .pc-clock select {
+  width: 56px; max-width: 23%; padding: 6px; border-radius: 7px;
+  white-space: nowrap; overflow-wrap: normal; gap: 4px; line-height: 1.35;
+  font-weight: 600; color: var(--ink); border: 1px solid var(--line); background: var(--field);
+}
+.pc-clock select::picker(select) { min-inline-size: 5em; }
+.pc-footer button { padding-inline: 10px; color: var(--green); }
+.pc-footer .pc-today { background: var(--tint); }
+.pc-footer .pc-clear { color: var(--quiet); }
+.pc-footer .pc-summary { margin-left: auto; font-size: 13px; color: var(--quiet); }
+.pc-footer .pc-done { margin-left: 5px; padding-inline: 16px; }
+@media (max-width: 619px), (pointer: coarse) {
+  .postal-calendar::backdrop { background: color-mix(in srgb, var(--ink) 32%, transparent); }
+  .postal-calendar button { min-height: 41px; }
+  .pc-header button:not(.pc-heading) { flex-basis: 38px; }
+  .postal-calendar .pc-clock select { font-size: 16px; min-height: 40px; }
+}
+@media (max-width: 350px) {
+  .pc-header::before { display: none; }
+  .pc-header .pc-heading { font-size: 16px; }
+  .pc-footer button, .pc-footer .pc-done { padding-inline: 7px; }
+  .pc-clock { gap: 2px; }
+  .postal-calendar .pc-clock select { padding-inline: 4px; width: 49px; gap: 3px; }
+  .pc-footer:has(.pc-done) .pc-summary { display: none; }
+  .pc-footer .pc-done { margin-inline-start: auto; padding-inline: 17px; }
+}
+@media (max-height: 540px) and (min-width: 570px) {
+  .postal-calendar { width: min(400px, 100vw - 24px); }
+  .pc-header { padding-block: 9px 4px; }
+  .postal-calendar:has(.pc-clock) { width: min(580px, 100vw - 24px); }
+  .pc-body:has(.pc-clock) { display: grid; grid-template-columns: minmax(0, 1fr) 214px; grid-template-rows: auto 1fr auto; column-gap: 16px; }
+  .pc-week { padding-block: 4px; }
+  .pc-grid { grid-column: 1; grid-row: 2 / span 2; gap: 1px; }
+  .pc-grid button { min-height: 30px; }
+  .pc-clock { grid-column: 2; grid-row: 2; flex-wrap: wrap; border: 0; align-self: end; }
+  .pc-clock > :first-child { width: 100%; }
+  .pc-footer { grid-column: 2; grid-row: 3; flex-wrap: wrap; }
+  .pc-footer .pc-done { margin-left: auto; }
+  .pc-footer:has(.pc-done) .pc-summary { display: none; }
+  .pc-body:not(:has(.pc-clock)) .pc-footer {
+    position: absolute; top: 9px; right: calc(var(--pc-pad) + 128px);
+    border: 0; padding: 0; margin: 0;
+  }
+  .pc-body:not(:has(.pc-clock)) .pc-summary { display: none; }
+  .pc-body:not(:has(.pc-clock)) .pc-footer button { padding-inline: 6px; }
+}
+@media (forced-colors: active) {
+  .postal-calendar button { border: 1px solid ButtonText; }
+  .postal-calendar button[aria-pressed=true] { outline: 2px solid Highlight; }
+}

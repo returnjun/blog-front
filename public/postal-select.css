@@ -1,0 +1,137 @@
+select, .postal-picker {
+  --picker-surface: var(--st-control, var(--field));
+  --picker-border: var(--st-control-line, var(--line));
+  --picker-selected: var(--st-tint, var(--tint));
+  --picker-hover: color-mix(in srgb, var(--picker-selected) 55%, var(--picker-surface));
+  --picker-shadow: 0 9px 26px color-mix(in srgb, var(--ink) 14%, transparent), 0 2px 5px #182c3810;
+}
+
+select:enabled { cursor: pointer; }
+select:disabled { cursor: not-allowed; }
+:is(.studio, .sky-ticket) select:enabled:hover { border-color: var(--st-mark, var(--green)); }
+:is(.studio, .sky-ticket) select:focus-visible {
+  border-color: var(--green);
+  outline: 2px solid color-mix(in srgb, var(--green) 60%, transparent);
+  outline-offset: 2px;
+}
+:is(.studio, .sky-ticket) select:user-invalid { border-color: var(--red); }
+
+/* Keep persistent lists (including the gateway model catalogue) as listboxes. */
+select:is([multiple], [size]:not([size="0"], [size="1"])) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--picker-border) transparent;
+}
+select:is([multiple], [size]:not([size="0"], [size="1"])) option {
+  padding: .42em .65em;
+  border-radius: 6px;
+}
+select option:enabled:hover { background-color: var(--picker-hover); }
+select option:checked {
+  color: var(--green);
+  background: linear-gradient(var(--picker-selected), var(--picker-selected));
+}
+select option:disabled { color: var(--quiet); opacity: .7; cursor: not-allowed; }
+
+/* The browser owns the popup, focus, keyboard navigation and form state. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  select:where(:not([multiple], [size]:not([size="0"], [size="1"]))),
+  select::picker(select) { appearance: base-select; }
+
+  select:where(:not([multiple], [size]:not([size="0"], [size="1"]))) {
+    align-items: center;
+    justify-content: space-between;
+    gap: .6em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  select::picker-icon {
+    content: "";
+    flex: none;
+    width: .48em;
+    height: .48em;
+    color: var(--green);
+    border-right: 1.6px solid;
+    border-bottom: 1.6px solid;
+    transform: translateY(-.12em) rotate(45deg);
+    margin-inline-end: .15em;
+  }
+  select:open::picker-icon { transform: translateY(.12em) rotate(225deg); }
+  :is(.studio, .sky-ticket) select:open {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 12%, transparent);
+    outline: none;
+  }
+  select::picker(select) {
+    box-sizing: border-box;
+    min-inline-size: min(100vw - 24px, max(9rem, anchor-size(width)));
+    max-inline-size: min(28rem, 100vw - 24px);
+    max-block-size: min(20rem, 45dvh);
+    margin-block: 5px;
+    padding: 5px;
+    border-radius: 12px;
+    border: 1px solid var(--picker-border);
+    background: var(--picker-surface);
+    color: var(--ink);
+    box-shadow: var(--picker-shadow);
+    scrollbar-width: thin;
+    scrollbar-color: var(--picker-border) transparent;
+    overscroll-behavior: contain;
+  }
+  select:where(:not([multiple], [size]:not([size="0"], [size="1"]))) option {
+    min-block-size: 2.45em;
+    padding: .48em .7em;
+    gap: .9em;
+    align-items: center;
+    border-radius: 7px;
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  select option::checkmark {
+    content: "";
+    order: 1;
+    width: .35em;
+    height: .68em;
+    flex: none;
+    margin-inline: auto .2em;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-.1em) rotate(45deg);
+  }
+  select option:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+  @media (pointer: coarse) {
+    select::picker(select) { font-size: max(1em, 16px); }
+    select option { min-block-size: 44px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    select { transition: border-color .16s, box-shadow .16s; }
+    select::picker-icon { transition: transform .18s; }
+  }
+}
+
+/* Older desktop browsers with the Popover API. */
+.postal-picker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--picker-surface);
+  box-shadow: var(--picker-shadow);
+}
+.postal-picker > select[size] {
+  display: block;
+  padding: 5px;
+  border: 1px solid var(--picker-border);
+  border-radius: inherit;
+  background: inherit;
+  color: var(--ink);
+  width: 100%;
+  overscroll-behavior: contain;
+}
+@media (forced-colors: active) {
+  :is(.studio, .sky-ticket) select:is(:focus-visible, :open) { outline: 2px solid Highlight; }
+  select option:checked { background: Highlight; color: HighlightText; }
+}

@@ -1,0 +1,64 @@
+/* 只给写作台的表单弹窗使用信纸外观。全文预览、看图和日期面板各自排版。 */
+html:has(.studio dialog[open]) { overflow: hidden; }
+.studio dialog:is(.sf-dialog, .sc-dialog, .st-account-dialog, .ai-gateway, .ai-delete-dialog, .ae-dialog) {
+  color: var(--ink);
+  border: 1px solid var(--st-control-line);
+  border-radius: 17px;
+  background: var(--st-airmail) center top / 100% 5px no-repeat,
+    linear-gradient(to bottom, var(--st-soft), transparent 78px), var(--paper);
+  box-shadow: 0 3px 0 -1px var(--paper), 0 4px 0 -1px var(--line), 0 18px 58px #17313f35;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.studio dialog:is(.sf-dialog, .sc-dialog, .st-account-dialog, .ai-gateway, .ai-delete-dialog, .ae-dialog)::backdrop {
+  background: color-mix(in srgb, var(--ink) 34%, transparent);
+  backdrop-filter: blur(3px);
+}
+.studio :is(.sf-close, .sc-dialog .dialog-close, .ai-gateway .dialog-close, .st-account-dialog .dialog-close, .ae-close) {
+  flex: none; width: 36px; height: 36px; padding: 0;
+  display: inline-grid; place-items: center;
+  color: var(--quiet); background: var(--field); border: 1px solid var(--line); border-radius: 9px;
+}
+.studio :is(.sf-close, .sc-dialog .dialog-close, .ai-gateway .dialog-close, .st-account-dialog .dialog-close, .ae-close):hover {
+  background: var(--st-tint); color: var(--green); border-color: var(--st-mark);
+}
+.studio :is(.sf-title, .st-account-dialog h2, .ae-dialog h2, .ai-gateway h2, .ai-delete-dialog h2) {
+  margin: 0; font-size: clamp(18px, 4vw, 21px); line-height: 1.35; font-weight: 800; letter-spacing: -.02em;
+}
+.studio :is(.sf-mark, .st-account-dialog h2 .icon, .sc-dialog h2 .sc-icon, .ai-gateway h2 .ai-icon, .ae-dialog h2 .ai-icon) {
+  flex: none; border-radius: 7px; color: var(--green); background: var(--st-tint);
+  outline: 1px dashed var(--st-mark); outline-offset: -3px;
+}
+.studio :is(.sf-dialog[data-tone=danger] .sf-mark, .ai-delete-dialog h2 .ai-icon) {
+  color: var(--red); background: color-mix(in srgb, var(--red) 10%, var(--paper));
+  outline: 1px dashed color-mix(in srgb, var(--red) 52%, transparent); outline-offset: -3px;
+}
+.studio .sf-actions, .studio .ai-delete-actions { gap: 10px; }
+.studio .sf-body { scrollbar-width: thin; }
+.studio .sf-dialog:has(.sc-delivery) { width: min(488px, calc(100% - 24px)); }
+.sf-dialog:has(.sc-delivery) .sf-message { text-wrap: balance; }
+.sc-delivery {
+  display: grid; grid-template-columns: auto minmax(0,1fr); gap: 9px 18px;
+  margin-bottom: 0; padding: 14px 16px; font-size: 14px;
+  border-radius: 10px; background: var(--st-soft);
+  border: 1px dashed var(--st-mark);
+}
+.sc-delivery dt { color: var(--quiet); }
+.sc-delivery dd { margin: 0; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.sc-delivery time { color: var(--green); }
+
+@media (max-width: 520px) {
+  .sc-delivery { padding: 12px; font-size: 13px; column-gap: 10px; }
+  .studio :is(.sf-close, .sc-dialog .dialog-close, .ai-gateway .dialog-close, .st-account-dialog .dialog-close, .ae-close) { height: 40px; width: 40px; }
+  .studio :is(.sf-actions, .ai-delete-actions, .st-account-form .st-actions) .st-btn { min-height: 44px; }
+}
+@media (max-height: 440px) {
+  .studio .sf-head { padding-block: 12px 4px; }
+  .studio .sf-body { padding-block: 8px 12px; }
+  .studio .sf-actions { padding-block: 9px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio dialog:is(.st-account-dialog, .sc-dialog, .ae-dialog, .ai-delete-dialog, .ai-gateway)[open] {
+    animation: sf-open .17s ease-out;
+  }
+}

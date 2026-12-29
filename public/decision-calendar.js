@@ -1,27 +1,10 @@
-import { siteDateFormatter } from './dates.js';
-
-export const firstDay = '1000-01-01';
-export const lastDay = '9999-12-31';
+import { firstDay, moveDay, siteDateFormatter, validDate } from './dates.js';
+export { firstDay, lastDay, moveDay, validDate } from './dates.js';
 
 export function dayAtSite(now, zone) {
   const formatter = siteDateFormatter('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }, zone);
   const parts = Object.fromEntries(formatter.formatToParts(now).map(item => [item.type, item.value]));
   return [parts.year, parts.month, parts.day].join('-');
-}
-
-export function validDate(value) {
-  if (!/^[1-9]\d{3}-\d\d-\d\d$/.test(value)) return false;
-  const parsed = Date.parse(value + 'T00:00:00Z');
-  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
-}
-
-// 日历只对整天做加减，跨夏令时和浏览器时区时仍是同一个决定日期。
-export function moveDay(value, days) {
-  const day = new Date(value + 'T00:00:00Z');
-  day.setUTCDate(day.getUTCDate() + days);
-  if (day.getUTCFullYear() < 1000) return firstDay;
-  if (day.getUTCFullYear() > 9999) return lastDay;
-  return day.toISOString().slice(0, 10);
 }
 
 export function weekDays(value) {

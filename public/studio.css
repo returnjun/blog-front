@@ -11,6 +11,7 @@
   --st-letter: #f8ecd9;
   --st-project: #e8efde;
   --st-tool: #faf0d5;
+  --st-airmail: repeating-linear-gradient(-50deg, #c96954 0 10px, transparent 10px 20px, var(--st-mark) 20px 30px, transparent 30px 40px);
   min-height: 100vh; font-size: 15px; line-height: 1.55;
 }
 [data-season="snow"] .studio {
@@ -30,7 +31,7 @@
 .studio > :where(main, header) h1 { font-size: clamp(26px, 3.1vw, 40px); letter-spacing: -.045em; }
 .studio > :where(main, header) h2 { font-size: clamp(19px, 1.65vw, 24px); }
 .studio > :where(main, header) :is(h1, h2, h3) { margin: 0; }
-.studio :where(button, input, select, textarea, a):focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+.studio :where(button, input, select, textarea, a):focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 .studio :is(main, #studio-screen):focus { outline: none; }
 .studio .st-topbar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; padding-block: 11px; min-height: 72px; }
 .st-topbar season-switch { justify-self: end; }
@@ -39,25 +40,67 @@
 .st-front-link { gap: 5px; }
 .st-top-actions .st-btn { min-height: 34px; padding: 4px 11px; }
 .st-front-link:hover, .st-text-link:hover { text-decoration: underline; }
-#identity { padding-left: 14px; border-left: 1px solid var(--line); color: var(--ink); font-weight: 650; overflow-wrap: anywhere; max-width: 180px; }
+#identity { padding-left: 14px; border-left: 1px solid var(--line); color: var(--ink); font-weight: 650; max-width: min(15vw,180px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#change-password { background: var(--st-soft); border-color: var(--st-soft-line); }
+#change-password:hover { background: var(--st-tint); border-color: var(--st-mark); }
 .st-check { padding-block: 35px; }
 .st-login { display: grid; grid-template-columns: 1.1fr 1fr; width: min(900px, calc(100% - 36px)); margin: clamp(45px, 10vh, 116px) auto; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 5px 0 #55694716, 0 16px 45px #56643611; overflow: hidden; background: var(--paper); }
 .st-login-art { min-height: 400px; border: 7px solid var(--paper); border-radius: 17px; background: var(--st-tint) var(--season-scene) 72% center / cover no-repeat; }
 .st-login-paper { align-self: center; padding: 34px clamp(22px,3vw,44px); }
 .st-login-heading { display: flex; align-items: center; gap: 12px; }
-.st-login-heading > .icon { background: var(--st-tint); color: var(--green); width: 36px; height: 36px; padding: 7px; border-radius: 8px; }
+.st-login-heading > .icon {
+  width: 36px; height: 40px; padding: 6px; border: 2px solid var(--paper);
+  background: var(--st-tint); color: var(--green); outline: 2px dotted var(--st-mark); transform: rotate(-6deg);
+}
 .st-login-heading h1 { font-size: clamp(25px,2.4vw,34px); }
-.st-intro { color: var(--quiet); margin: 8px 0 22px; }
+.st-intro { color: var(--quiet); margin: 10px 0 16px; padding-bottom: 17px; border-bottom: 1px dashed var(--line); }
 #sign-in-form { display: grid; gap: 14px; }
+.st-login-input { position: relative; display: flex; align-items: center; }
+.st-login-input > .icon { position: absolute; left: 13px; color: var(--quiet); pointer-events: none; }
+.st-login-input:focus-within > .icon { color: var(--green); }
+#sign-in-form .st-login-input input { padding-left: 41px; min-height: 45px; font-size: 16px; }
+#sign-in-form .st-primary { margin-top: 5px; min-height: 44px; font-size: 15px; }
 .st-field { display: grid; gap: 6px; color: var(--ink); font-weight: 650; font-size: 14px; min-width: 0; }
+.st-count-label { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; }
+.studio .st-field-count { color: var(--quiet); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.studio .st-field-count[data-state=near] { color: var(--green); font-weight: 750; }
+.studio .st-field-count[data-state=over] { color: var(--red); font-weight: 750; }
 .studio input:not([type=checkbox],[type=radio],[type=file]), .studio select, .studio textarea {
   min-width: 0; max-width: 100%; width: 100%; padding: 9px 12px; border: 1px solid var(--st-control-line);
   border-radius: 8px; background: var(--st-control); color: var(--ink); font: inherit; font-weight: 400;
 }
 .studio textarea { resize: vertical; }
+.studio :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]), textarea):enabled:hover { border-color: var(--st-mark); }
+.studio :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]), textarea):focus {
+  outline: 2px solid transparent; outline-offset: 2px; border-color: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 15%, transparent);
+}
+.studio :is(input, textarea):is([aria-invalid=true], :user-invalid) { border-color: var(--red); }
+.studio :is(input[type=date], input[type=datetime-local])::-webkit-calendar-picker-indicator {
+  cursor: pointer; padding: 4px; border-radius: 5px; background-color: var(--st-soft);
+}
+.studio :is(input[type=date], input[type=datetime-local])::-webkit-calendar-picker-indicator:hover { background-color: var(--st-tint); }
+.studio input[type=checkbox] { accent-color: var(--green); cursor: pointer; }
+@media (forced-colors: none) {
+  .studio input[type=checkbox]:not(.postal-switch) {
+    appearance: none; width: 17px; height: 17px; flex: none; display: inline-grid; place-content: center;
+    background: var(--st-control); border: 1px solid var(--st-mark); border-radius: 5px; vertical-align: middle;
+  }
+  .studio input[type=checkbox]:not(.postal-switch):checked { background: var(--green); border-color: var(--green); }
+  .studio input[type=checkbox]:not(.postal-switch):checked::after {
+    content: ""; width: 4px; height: 8px; border: solid white; border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .studio input[type=checkbox]:not(.postal-switch):enabled:hover { box-shadow: 0 0 0 3px var(--st-tint); }
+  .studio input[type=checkbox]:disabled { opacity: .6; cursor: default; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio :where(input, textarea, select) { transition: border-color .15s, box-shadow .15s, background-color .15s; }
+}
 .st-error { color: #9f3d2b; overflow-wrap: anywhere; }
 #auth-feedback { margin: 0; }
 #auth-feedback:empty { display: none; }
+#auth-feedback[data-tone=success] { color: var(--green); padding: 9px 12px; background: var(--st-soft); border-radius: 8px; font-size: 14px; }
 .st-btn { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 38px; border: 1px solid var(--st-control-line); border-radius: 8px; padding: 7px 13px; background: var(--paper); color: var(--green); font: inherit; font-size: 14px; font-weight: 650; text-decoration: none; }
 .st-btn:hover { background: var(--st-tint); }
 .st-primary { background: var(--green); border-color: var(--st-strong); color: #fffdf2; box-shadow: 0 2px 0 #294b3822; }
@@ -216,12 +259,23 @@
   .st-desk-menu[aria-expanded=true] .icon:last-child { transform: rotate(-90deg); }
   .st-desk-menu[aria-expanded=false] + #studio-nav { display: none; }
   .st-desk-menu[aria-expanded=true] + #studio-nav { padding-block: 6px; border-top: 1px solid var(--line); }
-  .st-login { grid-template-columns: 1fr; margin-block: 22px 36px; max-width: 460px; }
-  .st-login-art { min-height: 140px; max-height: 180px; aspect-ratio: 2.7; border-radius: 15px; background-position: 74% 62%; }
+  .st-login { grid-template-columns: minmax(0, 1fr); margin-block: 22px 36px; max-width: 460px; }
+  .st-login-art { width: 100%; min-height: 140px; max-height: 180px; aspect-ratio: 2.7; border-radius: 15px; background-position: 74% 62%; }
   .st-login-paper { padding: 16px 22px 26px; }
 }
-@media (max-width: 600px) {
+@media (max-width: 910px) {
   .studio .st-topbar { grid-template-columns: minmax(0,1fr) auto; }
   .st-top-actions { grid-column: 1 / -1; }
-  #signout { margin-left: auto; }
+  #identity { max-width: 34vw; }
+  #change-password { margin-left: auto; }
+}
+@media (max-width: 520px) {
+  .st-top-actions { gap: 6px; flex-wrap: nowrap; }
+  .st-top-actions .st-btn { font-size: 13px; padding-inline: 8px; gap: 4px; }
+  .st-top-actions > :not(#identity) { flex-shrink: 0; }
+  #identity { max-width: 22vw; }
+}
+@media (max-width: 365px) {
+  .st-top-actions .icon { display: none; }
+  .st-top-actions .st-btn { padding-inline: 6px; }
 }

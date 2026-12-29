@@ -103,8 +103,7 @@
 .radio-artist { color: var(--quiet); font-size: 13px; margin-top: 3px; overflow-wrap: anywhere; }
 .radio-artist:empty { display: none; }
 .radio-timeline { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--quiet); }
-.radio input[type=range] { margin: 0; min-width: 0; width: 0; flex: 1; height: 24px; cursor: pointer; accent-color: var(--green); }
-.radio input:disabled { cursor: default; }
+.radio input[type=range] { margin: 0; min-width: 0; width: 0; flex: 1; height: 30px; cursor: pointer; }
 .radio-controls { margin: 6px 0 14px; gap: 5px; }
 .radio-controls button { width: 36px; height: 36px; flex: none; }
 .radio-controls .cat-icon { width: 19px; height: 19px; }
@@ -130,7 +129,7 @@
   body:has(#main :is(textarea, input, [contenteditable=true]):focus) .radio { visibility: hidden; }
 }
 @media (max-width: 560px) {
-  /* 窄屏上为实际显示的迷你电台留出一行，其他宽度与签名并排。 */
+  /* 窄屏上为实际显示的迷你电台留出一行。 */
   .radio:not([hidden]) ~ .site-footer:not(.reading-dock) {
     --player-space: 76px;
   }

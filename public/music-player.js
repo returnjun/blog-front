@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { icon, node } from './catalog-elements.js';
+import { paintRange } from './postal-controls.js';
 
 // Mounted once, outside the routed content. All controls share this single audio element.
 const radio = document.querySelector('.radio');
@@ -72,11 +73,13 @@ function timeline() {
   seek.disabled = !duration;
   seek.max = duration || 1;
   seek.value = position;
+  paintRange(seek);
   seek.setAttribute('aria-valuetext', clock(position) + ' / ' + clock(duration));
   get('.radio-elapsed').textContent = clock(position);
   get('.radio-length').textContent = clock(duration);
 }
 seek.addEventListener('input', () => {
+  paintRange(seek);
   if (!seek.disabled) audio.currentTime = seek.valueAsNumber;
 });
 for (const event of ['durationchange', 'timeupdate', 'emptied']) audio.addEventListener(event, timeline);
@@ -96,6 +99,7 @@ function initialVolume() {
 }
 function changeVolume(level, save = true) {
   volume.value = level;
+  paintRange(volume);
   if (volume.valueAsNumber > 0) previousVolume = volume.valueAsNumber;
   audio.volume = volume.valueAsNumber / 100;
   audio.muted = volume.valueAsNumber === 0;

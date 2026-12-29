@@ -49,6 +49,7 @@ async function open(width, touch = false) {
   await ready(page);
   assert.deepEqual(articleRequests, [], '首屏应复用服务端的文章快照');
   await verifyInbox(page);
+  await verifyPostalRail(page);
   return page;
 }
 async function verifyInbox(page, type = '') {
@@ -117,8 +118,8 @@ async function top(page, touch = false) {
   await page.waitForFunction(() => document.querySelector('.site-header').getBoundingClientRect().top === 0);
   assert.ok(await button.isHidden());
 }
-async function resize(page, width) {
-  await page.setViewportSize({ width, height: 844 });
+async function resize(page, width, height = 844) {
+  await page.setViewportSize({ width, height });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 async function verifyColumns(page) {
@@ -159,8 +160,30 @@ async function verifyColumns(page) {
     }
   }
 }
+async function verifyPostalRail(page) {
+  const { width, height } = page.viewportSize();
+  const rail = page.locator('.postal-rail');
+  assert.equal(await rail.evaluate(el => getComputedStyle(el).position), 'fixed');
+  assert.equal(await page.locator('#site-online').count(), 1);
+  assert.equal(await rail.locator('.postal-status').textContent(), '在线');
+  const box = await rail.boundingBox();
+  const margin = (await page.locator('.home').boundingBox()).x;
+  const folded = await rail.locator('.postal-toggle').isVisible();
+  const headerHeight = (await page.locator('.site-header').boundingBox()).height;
+  const expectedTop = Math.max(headerHeight + 12, height * .38 - box.height / 2);
+  assert.ok(box.x >= 0 && Math.abs(box.y - expectedTop) < 1 && box.y + box.height <= height,
+    width + 'px 邮局应固定在左侧偏上，避开导航');
+  assert.ok(folded ? box.x + box.width <= 28 : box.x + box.width < margin, width + 'px 邮局遮挡内容');
+  if (width >= 1280) assert.equal(folded, false, '有足够空间时写作台可直接点击');
+  const entry = folded ? rail.locator('.postal-toggle') : rail.locator('.postal-studio');
+  assert.ok(await entry.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }), width + 'px 邮局入口应可点击');
+}
 async function geometry(page, timer = false) {
   await verifyColumns(page);
+  await verifyPostalRail(page);
   const { width } = page.viewportSize();
   const { mode, right, viewport, activityBottom, actions } = await page.evaluate(() => {
     const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
@@ -202,6 +225,16 @@ try {
   assert.deepEqual(articleFields(snapshot['/' + articles()]), articleFields(latest));
   await html.close();
   const page = await open(1628);
+  await resize(page, 1440, 540);
+  await verifyPostalRail(page);
+  await resize(page, 844, 390);
+  await verifyPostalRail(page);
+  await page.locator('.postal-toggle').click();
+  const menu = await page.locator('#postal-links').boundingBox();
+  assert.ok(menu.y > (await page.locator('.site-header').boundingBox()).height && menu.y + menu.height <= 390,
+    '横屏展开邮局菜单时应避开导航并完整显示');
+  await page.keyboard.press('Escape');
+  await resize(page, 1628);
   await capture(page, 'sun-full', true);
   await page.getByRole('radio', { name: '雪天', exact: true }).check();
   assert.ok(await page.locator('.home-back-top').isHidden());

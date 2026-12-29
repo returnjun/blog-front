@@ -1,23 +1,19 @@
 import { ask, flash } from './studio-feedback.js';
-import { validateLength } from './studio-text.js';
+import { bindLengthCounter, validateLength } from './studio-text.js';
 import { isFriendUrl } from './friend-links.js';
+import { icon, node } from './catalog-elements.js';
 
 const mediaPageSize = 20;
+const uploadLimit = 25 * 1024 * 1024;
+const friendLimits = { name: 60, description: 160, url: 1000 };
 const mediaStatus = { READY: '已就绪', UPLOADING: '上传中', DELETING: '删除中' };
 const settingFields = [
-  ['site_name', '网站名称', 'text'],
-  ['site_description', '网站简介', 'textarea'],
-  ['site_timezone', '站点时区', 'text'],
-  ['page_size', '每页条数', 'number'],
-  ['media_default_storage', '新文件默认存储', 'select']
+  ['site_name', '网站名称', 'text', 'home'],
+  ['site_description', '网站简介', 'textarea', 'pen'],
+  ['site_timezone', '站点时区', 'text', 'pin', '例如 Asia/Shanghai 或 UTC+08:00。'],
+  ['page_size', '每页条数', 'number', 'grid', '访客目录每页显示 1 至 100 条。'],
+  ['media_default_storage', '新文件默认存储', 'select', 'upload']
 ];
-
-function node(tag, className, text) {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text != null) element.textContent = text;
-  return element;
-}
 
 function button(label, action) {
   const element = node('button', 'st-btn', label);
@@ -79,6 +75,57 @@ function fileSize(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
+function uploadField(form, file, upload, state) {
+  const zone = node('label', 'mg-file-zone');
+  const copy = node('span', 'mg-file-copy');
+  const name = node('strong', 'mg-file-name');
+  const status = node('span', 'mg-file-status');
+  status.id = 'mg-file-status';
+  file.setAttribute('aria-describedby', status.id);
+  copy.setAttribute('role', 'status');
+  copy.append(name, status);
+  const pick = node('span', 'mg-label', '选择文件');
+  zone.append(icon('upload'), copy, pick, file);
+  const actions = node('div', 'mg-actions');
+  const clear = button('清除选择', () => {
+    file.value = '';
+    sync();
+    file.focus();
+  });
+  function sync() {
+    state.clearError();
+    const selected = file.files[0];
+    const tooLarge = !!selected && selected.size > uploadLimit;
+    name.textContent = selected?.name || '选择文件或拖到这里';
+    status.textContent = selected
+      ? fileSize(selected.size) + (tooLarge ? ' · 超出 25 MB，请更换文件' : ' · 待上传')
+      : '每次一个文件，最大 25 MB';
+    zone.toggleAttribute('data-selected', !!selected);
+    zone.toggleAttribute('data-oversize', tooLarge);
+    file.setAttribute('aria-invalid', String(tooLarge));
+    pick.textContent = selected ? '更换文件' : '选择文件';
+    file.setAttribute('aria-label', pick.textContent);
+    clear.hidden = !selected;
+    upload.disabled = !selected || tooLarge;
+  }
+  file.addEventListener('change', sync);
+  file.addEventListener('dragenter', () => zone.classList.add('mg-dragging'));
+  file.addEventListener('dragleave', () => zone.classList.remove('mg-dragging'));
+  file.addEventListener('drop', event => {
+    zone.classList.remove('mg-dragging');
+    if (event.dataTransfer.files.length > 1) {
+      event.preventDefault();
+      state.message('每次只能上传一个文件。', true);
+    }
+  });
+  const privacy = node('span', 'mg-privacy', '上传后仅站主可见');
+  privacy.prepend(icon('lock'));
+  actions.append(privacy, clear, upload);
+  form.append(zone, actions);
+  sync();
+  return sync;
+}
+
 function mediaRow(item, state, toggle, remove) {
   const row = node('article', 'mg-media-row');
   const path = '/media/' + item.id;
@@ -137,7 +184,7 @@ async function media(ctx, state) {
   const file = input('file', '', 'file');
   file.required = true;
   const uploadButton = submit('上传文件');
-  form.append(field('选择文件', file, '每次可上传一个文件，最大 25 MB。新上传的文件仅站主可见。'), uploadButton);
+  const syncFile = uploadField(form, file, uploadButton, state);
   uploadPanel.append(node('h2', '', '上传媒体'), form);
   guardChanges(ctx, state, () => Boolean(file.files.length));
   const pageUrl = number => number === 1 ? '/admin/media' : '/admin/media?page=' + number;
@@ -158,7 +205,7 @@ async function media(ctx, state) {
     event.preventDefault();
     const selected = file.files[0];
     if (!selected) return;
-    if (selected.size > 25 * 1024 * 1024) {
+    if (selected.size > uploadLimit) {
       state.message('请重新选择 25 MB 以内的文件。', true);
       return;
     }
@@ -167,6 +214,7 @@ async function media(ctx, state) {
     const ok = await state.run(async () => {
       const saved = await ctx.api(endpoint, { method: 'POST', body: data, signal: ctx.signal });
       form.reset();
+      syncFile();
       if (page === 1) {
         state.message('已上传「' + saved.name + '」。');
         await refresh();
@@ -339,22 +387,48 @@ async function friendLinks(ctx, state) {
     const actions = node('div', 'mg-actions');
     const submitLink = submit('保存友链');
     actions.append(button('取消', () => ctx.go(endpoint)), submitLink);
-    form.append(field('网站名称', name), field('网站地址', url), field('网站简介（选填）', description),
-      field('排序', sortOrder, '0 到 9999，数字越小越靠前。'), show, actions);
+    const nameField = field('网站名称', name);
+    const descriptionField = field('网站简介（选填）', description);
+    bindLengthCounter(name, nameField.querySelector('.mg-label'), friendLimits.name);
+    bindLengthCounter(description, descriptionField.querySelector('.mg-label'), friendLimits.description);
+    // 预览沿用首页的首字和简介规则。只展示本地文本，不请求输入的网址。
+    const preview = node('div', 'mg-friend-preview');
+    const initialLetter = node('span', 'mg-initial');
+    initialLetter.setAttribute('aria-hidden', 'true');
+    const previewCopy = node('div', 'mg-friend-copy');
+    const previewName = node('strong');
+    const previewDetail = node('span');
+    const caption = node('span', 'mg-meta');
+    previewCopy.append(previewName, previewDetail);
+    preview.append(initialLetter, previewCopy, caption);
+    function syncPreview() {
+      const title = name.value.trim();
+      const address = url.value.trim();
+      const host = isFriendUrl(address) ? new URL(address).hostname : '';
+      if (title) initialLetter.textContent = String.fromCodePoint(title.codePointAt(0));
+      else initialLetter.replaceChildren(icon('link'));
+      previewName.textContent = title || '待填写网站名称';
+      previewDetail.textContent = description.value.trim() || host || '未填写简介时显示域名';
+      caption.textContent = visible.checked ? '首页预览' : '首页隐藏';
+    }
+    syncPreview();
+    form.append(nameField, field('网站地址', url), descriptionField,
+      field('排序', sortOrder, '0 到 9999，数字越小越靠前。'), show, preview, actions);
     const values = () => [name.value, url.value, description.value, sortOrder.value, visible.checked];
     const initial = values();
     changed = () => values().some((value, i) => value !== initial[i]);
     form.addEventListener('input', ({ target }) => {
       state.clearError();
       if (target === name) {
-        validateLength(name, '网站名称', 60);
+        validateLength(name, '网站名称', friendLimits.name);
         if (!name.value.trim()) name.setCustomValidity('请填写网站名称。');
       } else if (target === description) {
-        validateLength(description, '网站简介', 160);
-      } else if (target === url && !validateLength(url, '网站地址', 1000) && !isFriendUrl(url.value.trim())) {
+        validateLength(description, '网站简介', friendLimits.description);
+      } else if (target === url && !validateLength(url, '网站地址', friendLimits.url) && !isFriendUrl(url.value.trim())) {
         url.setCustomValidity('请填写以 https:// 或 http:// 开头的完整网址，不能含账号和密码。');
       }
       target.setAttribute('aria-invalid', String(!target.validity.valid));
+      syncPreview();
     });
     form.addEventListener('submit', event => {
       event.preventDefault();
@@ -379,13 +453,28 @@ async function settings(ctx, state) {
   ]);
   if (ctx.signal.aborted) return;
   const box = panel();
-  box.append(node('h2', '', '网站配置'));
+  const summary = node('div', 'st-head mg-setting-summary');
+  const pending = node('span', 'mg-pending');
+  pending.setAttribute('role', 'status');
+  summary.append(node('h2', '', '网站配置'), pending);
+  box.append(summary);
   const controls = new Map();
   let saved = initial;
   const original = key => String(saved[key] ?? '');
-  const isChanged = key => controls.get(key).value !== original(key);
+  const isChanged = key => controls.get(key).control.value !== original(key);
   guardChanges(ctx, state, () => [...controls.keys()].some(isChanged));
-  for (const [key, title, type] of settingFields) {
+  function syncSettings() {
+    let count = 0;
+    for (const [key, { save, restore }] of controls) {
+      const changed = isChanged(key);
+      restore.hidden = !changed;
+      save.classList.toggle('st-primary', changed);
+      if (changed) count++;
+    }
+    const text = count ? count + ' 项待保存' : '逐项保存';
+    if (pending.textContent !== text) pending.textContent = text;
+  }
+  for (const [key, title, type, symbol, hint] of settingFields) {
     const form = node('form', 'mg-setting');
     let control;
     if (type === 'select') {
@@ -403,6 +492,7 @@ async function settings(ctx, state) {
       control = input(key, original(key), type);
     }
     control.name = key;
+    control.id = 'mg-' + key;
     control.value = original(key);
     control.required = key !== 'site_description';
     if (type === 'number') {
@@ -410,11 +500,30 @@ async function settings(ctx, state) {
       control.max = '100';
       control.step = '1';
     }
-    controls.set(key, control);
-    const hints = { site_timezone: '例如 Asia/Shanghai 或 UTC+08:00。', page_size: '访客目录每页显示 1 至 100 条。' };
+    const label = node('label', 'mg-setting-label');
+    label.htmlFor = control.id;
+    label.append(icon(symbol), node('span', 'mg-label', title));
+    const actions = node('div', 'mg-actions');
+    const restore = button('还原', () => {
+      control.value = original(key);
+      state.clearError();
+      syncSettings();
+      control.focus();
+    });
+    restore.classList.add('mg-restore');
+    restore.setAttribute('aria-label', '还原' + title);
     const save = submit('保存');
     save.setAttribute('aria-label', '保存' + title);
-    form.append(field(title, control, hints[key]), save);
+    controls.set(key, { control, save, restore });
+    actions.append(restore, save);
+    form.append(label, control, actions);
+    if (hint) {
+      const help = node('small', 'mg-hint', hint);
+      help.id = control.id + '-hint';
+      control.setAttribute('aria-describedby', help.id);
+      form.append(help);
+    }
+    control.addEventListener('input', syncSettings);
     form.addEventListener('submit', event => {
       event.preventDefault();
       if (!isChanged(key)) {
@@ -428,13 +537,20 @@ async function settings(ctx, state) {
         const response = await ctx.api(endpoint + '/' + key, { method: 'PUT', body: { value }, signal: ctx.signal });
         if (ctx.signal.aborted) return;
         saved = response;
-        for (const [other, field] of controls) if (!keep.has(other)) field.value = original(other);
+        for (const [other, { control }] of controls) if (!keep.has(other)) control.value = original(other);
+        syncSettings();
         state.message('已保存' + title + '。');
       }, save);
     });
     box.append(form);
   }
-  state.fields.replaceChildren(heading('站点设置'), box);
+  syncSettings();
+  const head = heading('站点设置');
+  const recovery = button('找回邮箱', () => ctx.openRecoveryEmail());
+  recovery.id = 'settings-recovery-email';
+  recovery.setAttribute('aria-haspopup', 'dialog');
+  head.append(recovery);
+  state.fields.replaceChildren(head, box);
 }
 
 export async function renderManagement(root, ctx) {
@@ -486,7 +602,7 @@ export async function renderManagement(root, ctx) {
   fields.addEventListener('invalid', event => {
     const field = event.target;
     if (field !== field.form?.querySelector(':invalid:not(fieldset)')) return;
-    const label = field.labels?.[0]?.querySelector('.mg-label')?.textContent || '输入内容';
+    const label = field.labels?.[0]?.querySelector('.mg-label')?.firstChild?.textContent || '输入内容';
     state.message('请检查「' + label + '」，' + field.validationMessage, true);
   }, true);
   fields.append(node('p', 'mg-hint', '正在读取…'));

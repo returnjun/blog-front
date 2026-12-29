@@ -129,10 +129,32 @@ try {
   await checkLayout('focus');
   await page.locator('.focus-radio').click();
   await page.locator('#radio-panel').waitFor();
+  const volume = page.locator('.radio-volume');
+  if (await volume.isVisible()) {
+    await volume.press('ArrowRight');
+    const level = await volume.inputValue();
+    const fill = () => volume.evaluate(el => el.style.getPropertyValue('--range-fill'));
+    assert.equal(await fill(), level + '%');
+    await page.locator('.radio-mute').click();
+    assert.equal(await fill(), '0%');
+    await page.locator('.radio-mute').click();
+    assert.equal(await fill(), level + '%');
+  }
   await page.locator('.radio-close').click();
   await page.locator('.focus-settings').click();
   await checkLayout('focus-options');
-  await page.locator('#focus-options [name=focus]').fill('1');
+  const duration = page.locator('#focus-options [name=focus]');
+  const stepper = page.locator('.focus-stepper').first();
+  await duration.fill('89');
+  await stepper.locator('button').last().click();
+  assert.equal(await duration.inputValue(), '90');
+  assert.ok(await stepper.locator('button').last().isDisabled());
+  await page.locator('.focus-defaults').click();
+  assert.equal(await duration.inputValue(), '25');
+  await duration.fill('2');
+  await stepper.locator('button').first().click();
+  assert.equal(await duration.inputValue(), '1');
+  assert.ok(await stepper.locator('button').first().isDisabled());
   await page.locator('.focus-save').click();
   await page.locator('.focus-toggle').click();
   await page.waitForFunction(() => document.querySelector('.focus-time').textContent.startsWith('00:'));

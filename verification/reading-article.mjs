@@ -48,6 +48,9 @@ try {
   const tools = page.locator('.reading-tools');
   const dock = page.locator('.site-footer.reading-dock');
   const footer = page.locator('.site-footer');
+  const postal = footer.locator('.postal-rail');
+  const postalToggle = postal.locator('.postal-toggle');
+  const writer = postal.getByRole('link', { name: '站主写作台' });
   const bar = dock.getByRole('progressbar');
   const outline = tools.locator('.reading-outline');
   const toggle = tools.locator('.reading-outline-toggle');
@@ -56,6 +59,19 @@ try {
     await Promise.all([...document.querySelectorAll('.site-header,.reading-tools')]
       .flatMap(el => el.getAnimations().map(a => a.finished.catch(() => {}))));
   });
+  async function showPostalRail() {
+    if (await postalToggle.isVisible() && await postalToggle.getAttribute('aria-expanded') === 'false') {
+      await postalToggle.click();
+      assert.equal(await postalToggle.getAttribute('aria-expanded'), 'true');
+    }
+    await writer.waitFor();
+  }
+  async function closePostalRail() {
+    if (!await postalToggle.isVisible()) return;
+    await page.keyboard.press('Escape');
+    assert.equal(await postalToggle.getAttribute('aria-expanded'), 'false');
+    await writer.waitFor({ state: 'hidden' });
+  }
   async function open(item) {
     const statsResponse = page.waitForResponse(response =>
       /\/api\/v1\/analytics\/(visit|heartbeat|articles\/)/.test(response.url()) && response.ok());
@@ -85,12 +101,15 @@ try {
     }, renderArticleMarkdown(item.bodyMarkdown));
     assert.equal(same, true, 'Real Markdown text, links and media survived mounting');
     const stats = (await (await statsResponse).json()).data;
-    const online = dock.locator('#site-online');
+    await showPostalRail();
+    const online = postal.locator('#site-online');
     await online.waitFor();
-    assert.equal(await online.textContent(), '全站在线 ' + new Intl.NumberFormat('zh-CN').format(stats.siteOnline) + ' 人');
+    assert.equal(await online.textContent(), '在线 ' + new Intl.NumberFormat('zh-CN').format(stats.siteOnline) + ' 人');
     assert.equal(await page.locator('#site-online').count(), 1);
-    assert.equal(await dock.locator('.footer-inner > span').textContent(), '春日部邮局');
-    assert.equal(await dock.getByRole('link', { name: '站主写作台' }).getAttribute('href'), '/admin/');
+    assert.equal((await postal.locator('.postal-home').textContent()).trim(), '春日部邮局');
+    assert.equal(await postal.locator('.postal-home').getAttribute('href'), '/');
+    assert.equal(await writer.getAttribute('href'), '/admin/');
+    await closePostalRail();
     await page.evaluate(() => document.fonts.ready);
     await settle();
   }
@@ -102,21 +121,26 @@ try {
       const rect = selector => document.querySelector(selector)?.getBoundingClientRect();
       const article = rect('.reading-letter'), rail = rect('.reading-tools');
       const comments = rect('#comments');
-      const progressRow = rect('.reading-dock-strip'), hostRow = rect('.reading-dock .footer-inner');
+      const postal = document.querySelector('.postal-rail');
+      const entry = rect(postal.querySelector('.postal-toggle').checkVisibility() ? '.postal-toggle' : '.footer-inner');
       return {
         viewport: innerWidth, scrollWidth: document.documentElement.scrollWidth,
         article: [article.left, article.width, article.top],
         rail: rail && [rail.left, rail.width, rail.top, rail.height],
         commentLeft: comments.left,
-        hostRow: [hostRow.y, hostRow.bottom], progressRow: [progressRow.y, progressRow.bottom]
+        postalFixed: getComputedStyle(postal).position === 'fixed',
+        entry: entry.toJSON(), progressRow: rect('.reading-dock-strip').toJSON()
       };
     });
     assert.ok(size.scrollWidth <= width + 1, JSON.stringify(size));
     assert.ok(Math.abs(size.commentLeft - size.article[0]) < 2, 'Article and comments align');
     assert.equal(await page.getByRole('progressbar', { name: '正文阅读进度' }).count(), 1);
     assert.equal(await tools.getByRole('progressbar').count(), 0, 'Progress is absent from the side/top navigation');
-    if (width <= 1020) assert.ok(size.progressRow[1] <= size.hostRow[0] + 1, 'Progress and footer metadata occupy two rows');
-    else assert.ok(size.progressRow[0] < size.hostRow[1] && size.hostRow[0] < size.progressRow[1], 'Progress and footer metadata share one row');
+    assert.ok(size.postalFixed && size.entry.width > 0 && size.entry.left >= 0 && size.entry.right <= width / 2,
+      'Postal controls remain fixed on the left ' + JSON.stringify(size));
+    assert.ok(size.entry.top >= 0 && size.entry.bottom <= height &&
+      (size.entry.bottom <= size.progressRow.top || size.entry.right <= size.progressRow.left),
+      'Postal controls stay clear of the reading progress strip ' + JSON.stringify(size));
     if (size.rail) {
       if (width >= 960) assert.ok(size.rail[0] >= size.article[0] + size.article[1], JSON.stringify(size));
       else {
@@ -145,15 +169,15 @@ try {
     assert.ok(Math.abs(m.hidden ? m.headerBottom : m.headerY) < 1 && m.headerBottom < m.y, label + ' ' + JSON.stringify(m));
     return m;
   }
-  async function openStudioFromDock() {
-    const link = dock.getByRole('link', { name: '站主写作台' });
-    await link.click();
+  async function openStudioFromRail() {
+    await showPostalRail();
+    await writer.click();
     await page.waitForURL('**/admin/');
     await page.getByRole('heading', { name: '站主写作台' }).waitFor();
     assert.equal(await dock.count(), 0);
     await page.goBack();
     await dock.waitFor();
-    await dock.locator('#site-online').waitFor();
+    await postal.locator('#site-online:not([hidden])').waitFor({ state: 'attached' });
   }
   async function readMiddle() {
     await page.evaluate(() => {
@@ -174,11 +198,12 @@ try {
     await page.waitForFunction(() => document.querySelector('.reading-dock').dataset.journey === 'end');
     assert.equal(await bar.getAttribute('aria-valuenow'), '100');
     const rect = await dockPosition('comments');
-    const writer = dock.getByRole('link', { name: '站主写作台' });
+    await showPostalRail();
     assert.ok(await writer.evaluate(el => {
       const r = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-    }), 'Writer link remains reachable inside the fixed dock');
+    }), 'Writer link remains reachable inside the fixed postal rail');
+    await closePostalRail();
     return rect;
   }
   await open(first);
@@ -319,7 +344,7 @@ try {
   await page.locator('.reading-letter .cat-crumb a[href="/articles"]').click();
   await page.waitForURL('**/articles');
   assert.equal(await page.locator('.reading-layout,.reading-tools,.reading-dock,#comments').count(), 0);
-  await footer.locator('#site-online').waitFor();
+  await postal.locator('#site-online:not([hidden])').waitFor({ state: 'attached' });
   assert.equal(await footer.evaluate(el => getComputedStyle(el).position), 'static');
   assert.equal(await footer.locator('.reading-dock-strip').count(), 0);
   await page.locator('.cat-title-link[href^="/articles/"]').first().waitFor();
@@ -335,7 +360,7 @@ try {
   assert.equal(await page.locator('.reading-tools').count(), 1);
   assert.equal(await dock.count(), 1);
   assert.equal(await page.locator('.reading-letter h1').first().textContent(), headed.title);
-  await openStudioFromDock();
+  await openStudioFromRail();
   assert.deepEqual(errors, []);
   console.log('Passed: real Markdown/media and online count, sticky website header, viewport-bottom dock, responsive footer layout, optional outline, centered unheaded article, snow, wide/mobile layouts, anchored section, focus, Escape, route cleanup, back, reduced motion, no JS page errors.');
 } finally {

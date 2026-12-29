@@ -94,11 +94,17 @@ export function gatewaySettings({ api, signal, icon, iconButton, saved }) {
   count.setAttribute('role', 'status');
   catalogue.append(search, count, results);
   const followLast = input('followLast', 'checkbox');
+  followLast.className = 'postal-switch';
   const rule = element('div', null, 'ai-gateway-rule');
   const ruleHint = element('small');
   ruleHint.setAttribute('aria-live', 'polite');
   rule.append(check('跟随上次使用的模型', followLast), ruleHint);
-  fields.append(connection, credentials, choice, catalogue, rule);
+  function group(title, ...controls) {
+    const section = element('section', null, 'ai-gateway-group');
+    section.append(element('h3', title), ...controls);
+    return section;
+  }
+  fields.append(group('服务连接', connection, credentials), group('模型偏好', choice, catalogue, rule));
 
   const status = element('p', null, 'ai-gateway-status');
   status.setAttribute('role', 'status');
@@ -129,6 +135,8 @@ export function gatewaySettings({ api, signal, icon, iconButton, saved }) {
   }
   function hints() {
     endpoint.placeholder = protocols[protocol.value][1];
+    targetHint.classList.toggle('ai-gateway-warning', !sameTarget());
+    keyHint.classList.toggle('ai-gateway-warning', !!(clearApiKey.checked && config?.hasApiKey));
     targetHint.textContent = sameTarget() ? '可填服务根地址或完整请求地址，公网连接请使用 HTTPS。'
       : '保存后，继续旧对话或重试时，相关消息和附件也会发给新服务。请确认你信任这个地址。';
     apiKey.disabled = clearApiKey.checked;

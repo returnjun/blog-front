@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { installPostalSelects } from './postal-select.js';
 import { applyPageHead, articleMetadata } from './seo-meta.js';
 import { articleTypes, formatFor, inboxPath } from './catalog-elements.js';
 import { trackPublicPage } from './analytics.js';
@@ -6,10 +7,12 @@ import { mountFocusIndicator, renderFocusClock } from './focus-clock.js';
 import { mountTimeTrain } from './time-train.js';
 import { mountStampAlbum } from './stamp-album.js';
 import { mountSiteHeader } from './site-header.js';
+import { mountPostalRail } from './postal-rail.js';
 import { mountHomeActions } from './home-actions.js';
 import { mountSkyWindow } from './ambient-sky.js';
 import { captureReadingPosition, readingScrollY } from './reading-position.js';
 
+installPostalSelects();
 const main = document.querySelector('#main');
 const header = mountSiteHeader(document.querySelector('.site-header--adaptive'));
 const dialog = document.querySelector('#search-dialog');
@@ -266,4 +269,5 @@ document.querySelector('#site-search').addEventListener('submit', event => {
   navigate(url.href);
 });
 mountFocusIndicator(document.querySelector('#focus-indicator'));
+mountPostalRail(document.querySelector('.postal-rail'), main);
 renderPage();

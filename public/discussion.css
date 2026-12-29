@@ -56,6 +56,29 @@
 .rd-reader-admin summary { cursor: pointer; font-weight: 700; }
 .rd-reader-admin .rd-form { margin-top: 16px; max-width: 32rem; }
 .rd-reader-admin .rd-meta { overflow-wrap: anywhere; }
+/* 读者页采用与写作台相同的信封确认框，配色随当前风景变化。 */
+body:not(.studio) .sf-dialog {
+  --st-soft-line: var(--line);
+  --st-soft: var(--tint);
+  --st-mark: color-mix(in srgb, var(--green) 46%, var(--paper));
+}
+body:not(.studio) .sf-dialog .sf-mark {
+  background: color-mix(in srgb, var(--red) 11%, var(--paper));
+}
+.rd-removal-preview {
+  margin: 0; padding: 10px 14px; border-inline-start: 3px solid var(--st-mark);
+  background: var(--ground); border-radius: 3px 10px 10px 3px;
+  line-height: 1.65; font-size: 15px; white-space: pre-line; overflow-wrap: anywhere;
+  max-height: 7.5em; overflow: auto; overscroll-behavior: contain;
+}
+body:not(.studio) .sf-actions button {
+  border: 1px solid var(--line); border-radius: 9px;
+  font-size: 15px; font-weight: 650; min-height: 42px;
+}
+body:not(.studio) .sf-actions .sf-cancel { background: var(--field); color: var(--green); }
+body:not(.studio) .sf-actions .sf-cancel:hover { background: var(--tint); }
+body:not(.studio) .sf-actions .sf-confirm { color: white; border-color: var(--red); }
+body:not(.studio) .sf-dialog button:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 @media (max-width: 700px) {
   .site-nav { overflow-x: auto; justify-content: flex-start; }
   .site-nav a { flex: none; white-space: nowrap; }

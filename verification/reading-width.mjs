@@ -63,6 +63,13 @@ async function measure(page) {
     const box = rect('.reading-letter'), comments = rect('#comments'), text = rect('.cat-markdown');
     const trigger = rect('.reading-width-trigger'), panel = rect('.reading-width-panel');
     const player = rect('.radio-mini'), dock = rect('.reading-dock');
+    const intersectsPostal = selector => {
+      const el = document.querySelector(selector);
+      if (!el.checkVisibility()) return false;
+      const rail = el.getBoundingClientRect();
+      return [trigger, panel, rect('.reading-progress')].some(control => control.width && control.height &&
+        control.right > rail.left && control.left < rail.right && control.bottom > rail.top && control.top < rail.bottom);
+    };
     const side = document.querySelector('.reading-layout').dataset.outline === 'side';
     return {
       viewport: innerWidth, overflow: document.documentElement.scrollWidth - innerWidth,
@@ -70,8 +77,8 @@ async function measure(page) {
       size: document.querySelector('.reading-width-size').textContent,
       aligned: Math.abs(box.x - comments.x) < 1 && Math.abs(box.width - comments.width) < 1,
       playerClear: !player?.width || (side ? player.left >= box.right :
-        player.top >= dock.top && player.left >= rect('.reading-arrival').right &&
-        (innerWidth <= 1020 || player.left >= rect('.footer-inner').right)),
+        player.top >= dock.top && player.left >= rect('.reading-arrival').right),
+      postalClear: !intersectsPostal('.postal-toggle') && !intersectsPostal('.footer-inner'),
       accessible: panel.left >= 0 && panel.right <= innerWidth && panel.top >= 0 && trigger.bottom <= innerHeight,
       placement: document.querySelector('.reading-layout').dataset.outline,
       header: rect('.site-header').bottom,
@@ -79,7 +86,7 @@ async function measure(page) {
     };
   });
   const label = JSON.stringify(result);
-  assert.ok(result.overflow <= 1 && result.aligned && result.accessible && result.playerClear, label);
+  assert.ok(result.overflow <= 1 && result.aligned && result.accessible && result.playerClear && result.postalClear, label);
   assert.equal(result.size, result.width + ' px', label);
   return result;
 }
@@ -98,9 +105,12 @@ try {
   await shot(page, 'desktop-default');
   await trigger(page).click();
   assert.equal(await range(page).inputValue(), '50');
+  const painted = () => range(page).evaluate(el => el.style.getPropertyValue('--range-fill'));
+  assert.equal(await painted(), '50%');
   await shot(page, 'desktop-controls');
   await choose(page, '标准');
   const standard = await measure(page);
+  assert.equal(await painted(), '0%');
   assert.equal(standard.width, 730);
   await page.keyboard.press('Escape');
   assert.ok(await trigger(page).evaluate(el => el === document.activeElement));
@@ -108,6 +118,7 @@ try {
   await trigger(page).click();
   await choose(page, '满宽');
   const full = await measure(page);
+  assert.equal(await painted(), '100%');
   await choose(page, '关闭页宽设置');
   await shot(page, 'desktop-full');
   await trigger(page).click();

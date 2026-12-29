@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { action, commentRow, currentReader, element, feedback, readDraft, saveDraft } from './discussion-ui.js';
+import { removeAfterConfirm } from './reader-removal.js';
 
 export async function renderDiscussion(view, article, signal, navigate) {
   const section = element('section', null, 'rd-panel rd-thread');
@@ -99,11 +100,9 @@ export async function renderDiscussion(view, article, signal, navigate) {
     composer.append(write);
   }
 
-  async function withdraw(button, id) {
-    if (!reader || button.disabled || !window.confirm('撤回这条评论？')) return;
-    button.disabled = true;
+  async function withdraw(id, author) {
     try {
-      await api('/reader/comments/' + encodeURIComponent(id), { method: 'DELETE', signal, expectedAuthor: expectedAuthor() });
+      await api('/reader/comments/' + encodeURIComponent(id), { method: 'DELETE', signal, expectedAuthor: author });
       if (!signal.aborted) { note.textContent = '评论已撤回。'; await load(); }
     } catch (error) {
       if (!signal.aborted) {
@@ -111,7 +110,7 @@ export async function renderDiscussion(view, article, signal, navigate) {
         if (error.status === 401) { reader = null; await showPublic(); }
         else if (error.status === 404 || error.status === 409) await load();
       }
-    } finally { button.disabled = false; }
+    }
   }
 
   async function load() {
@@ -131,9 +130,13 @@ export async function renderDiscussion(view, article, signal, navigate) {
       filter.hidden = !reader;
       lists.replaceChildren();
       for (const comment of result.items) {
-        const control = reader && comment.mine
-          ? action('撤回', event => withdraw(event.currentTarget, comment.id), 'rd-text-button')
+        const author = expectedAuthor();
+        const control = author && comment.mine
+          ? action('撤回', event => removeAfterConfirm(event.currentTarget, {
+            label: '撤回', kind: '评论', text: comment.body, signal
+          }, () => withdraw(comment.id, author)), 'rd-text-button')
           : null;
+        control?.setAttribute('aria-haspopup', 'dialog');
         lists.append(commentRow(comment, control));
       }
       if (last > 1) {

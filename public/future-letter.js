@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { crumb, link, node } from './catalog-elements.js';
 import { currentReader, action } from './discussion-ui.js';
 import { newId } from './request-id.js';
+import { bindPostalCalendar } from './postal-calendar.js';
 
 const path = '/reader/future-letters';
 const login = '/reader?next=' + encodeURIComponent('/tools/future-letter');
@@ -35,13 +36,17 @@ export function presetDate(now, choice) {
   return inputDate(date);
 }
 
+function deliveryLimit(now) {
+  const limit = new Date(now);
+  limit.setFullYear(limit.getFullYear() + 10);
+  return limit;
+}
+
 export function deliveryInstant(value, now) {
   const date = new Date(value);
   if (!Number.isFinite(+date) || inputDate(date) !== value) throw Error('请选择有效的本地日期和时间。');
   if (+date < +now + 60000) throw Error('请至少提前 1 分钟寄信。');
-  const limit = new Date(now);
-  limit.setFullYear(limit.getFullYear() + 10);
-  if (date > limit) throw Error('请选择未来 10 年内的时间。');
+  if (date > deliveryLimit(now)) throw Error('请选择未来 10 年内的时间。');
   return date.toISOString();
 }
 
@@ -77,6 +82,14 @@ function composer(form, reader, dialog, submit, signal) {
   form.hidden = false;
   form.querySelector('.future-to strong').textContent = reader.email;
   form.querySelector('.future-zone').textContent = '本机时间 · ' + Intl.DateTimeFormat().resolvedOptions().timeZone;
+  bindPostalCalendar(deliverAt, {
+    title: '投递时间', zone: '本机时间',
+    clock() {
+      const now = new Date();
+      const local = inputDate(now);
+      return { now: local, min: local.slice(0, 10), max: inputDate(deliveryLimit(now)).slice(0, 10) };
+    }
+  });
   const restore = () => {
     subject.value = saved.subject || '';
     body.value = saved.text || '';

@@ -91,8 +91,33 @@ try {
   assert.equal(await time.getAttribute('step'), '1');
   assert.equal(await time.inputValue(), new Date(Date.parse(original.publishedAt) + 8 * 3600000)
     .toISOString().slice(0, 19).replace(/:00$/, ''));
-  await time.fill(editedTime);
+  const calendar = page.locator('.postal-calendar[open]');
+  await date.click();
+  await calendar.locator('.pc-clear').click();
+  assert.equal(await date.inputValue(), '');
+  await date.fill(recorded);
+  await time.click();
+  assert.equal(await calendar.locator('.pc-clear').count(), 0);
+  await calendar.locator('.pc-heading').click();
+  await calendar.locator('.pc-year').fill('2026');
+  await calendar.locator('.pc-months button').nth(4).click();
+  await calendar.locator('[data-date="2026-05-07"]').click();
+  for (const [i, part] of ['00', '18', '26'].entries()) {
+    await calendar.locator('.pc-clock select').nth(i).selectOption(part);
+  }
+  await capture(calendar, 'datetime');
+  await calendar.locator('.pc-done').click();
+  assert.equal(await time.inputValue(), editedTime);
   assert.equal(await date.inputValue(), recorded);
+  await time.click();
+  await page.keyboard.press('Shift+PageDown');
+  assert.equal(await calendar.locator('.pc-grid [aria-pressed=true]').getAttribute('data-date'), '2027-05-07');
+  await calendar.locator('.pc-done').click();
+  assert.equal(await time.inputValue(), '2027-05-07T00:18:26');
+  await time.click();
+  await page.keyboard.press('Shift+PageUp');
+  await calendar.locator('.pc-done').click();
+  assert.equal(await time.inputValue(), editedTime);
   await time.blur();
   await capture(page, 'editor');
   await button('预览整篇').click();
@@ -125,6 +150,13 @@ try {
   await capture(page, 'mobile');
   await page.setViewportSize({ width: 320, height: 740 });
   await fieldFits();
+  await time.click();
+  assert.ok(await calendar.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+  await capture(calendar, 'datetime-320');
+  await calendar.locator('.pc-next').click();
+  await page.keyboard.press('Escape');
+  await calendar.waitFor({ state: 'detached' });
+  assert.equal(await time.inputValue(), editedTime);
   await page.setViewportSize(desktop);
   await time.fill('');
   await button('保存修改').click();

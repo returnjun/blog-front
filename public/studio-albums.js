@@ -1,6 +1,6 @@
 import { icon, node } from './catalog-elements.js';
 import { ask, flash } from './studio-feedback.js';
-import { validateLength } from './studio-text.js';
+import { bindLengthCounter, validateLength } from './studio-text.js';
 import { uploadArticleImage } from './studio-article-media.js';
 import { enableImageViewer } from './article-image-viewer.js';
 
@@ -29,9 +29,14 @@ function heading(text) {
   return title;
 }
 
-function field(label, input) {
-  const row = node('label', 'st-field', label);
-  row.append(input);
+function field(label, input, limit) {
+  const row = node('label', 'st-field');
+  const caption = node('span', 'st-count-label', label);
+  if (limit) {
+    limitText(input, label.replace('（选填）', ''), limit);
+    bindLengthCounter(input, caption, limit);
+  }
+  row.append(caption, input);
   return row;
 }
 
@@ -87,9 +92,21 @@ async function pickMedia(api, signal, photos) {
   const pager = node('div', 'sa-pager');
   const count = node('small');
   count.setAttribute('role', 'status');
-  const update = () => { count.textContent = '已选 ' + selected.size + ' 张 · 还可选 ' + (maxPhotos - photos.length - selected.size) + ' 张'; };
+  const bar = node('div', 'sa-browser-head');
+  const clear = button('清空选择', () => { selected.clear(); update(); }, 'st-btn');
+  bar.append(count, clear);
+  function update() {
+    count.textContent = '已选 ' + selected.size + ' 张 · 还可选 ' + (maxPhotos - photos.length - selected.size) + ' 张';
+    clear.disabled = !selected.size;
+    const order = new Map([...selected].map((id, index) => [String(id), index + 1]));
+    for (const tile of grid.querySelectorAll('button:enabled')) {
+      tile.setAttribute('aria-pressed', String(order.has(tile.value)));
+      tile.dataset.order = order.get(tile.value) || '';
+    }
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   update();
-  box.append(count, grid, pager);
+  box.append(bar, grid, pager);
   async function load(page) {
     const size = 20;
     grid.replaceChildren(node('p', 'sa-empty-page', '正在读取媒体库…'));
@@ -106,17 +123,22 @@ async function pickMedia(api, signal, photos) {
             count.textContent = '相册最多可放 ' + maxPhotos + ' 张照片。';
             return;
           } else selected.add(item.id);
-          tile.setAttribute('aria-pressed', String(selected.has(item.id)));
           update();
         }, 'sa-choice');
         tile.append(photo(item.id, item.name));
         tile.title = item.name;
+        tile.value = item.id;
         tile.disabled = existing.has(item.id);
         if (tile.disabled) tile.append(node('span', '', '已添加'));
-        else tile.setAttribute('aria-pressed', String(selected.has(item.id)));
         grid.append(tile);
       }
-      if (!grid.childElementCount) grid.append(node('p', 'sa-empty-page', '本页没有可添加的图片。'));
+      update();
+      if (!grid.childElementCount) {
+        const empty = node('div', 'sa-empty-page sa-browser-empty');
+        empty.append(node('strong', '', '本页没有可选图片'), node('small', '', '也可以返回相册，直接上传照片。'));
+        grid.append(empty);
+      }
+      if (result.total <= size) return;
       const previous = button('上一页', () => load(page - 1));
       const next = button('下一页', () => load(page + 1));
       previous.disabled = page === 1;
@@ -129,7 +151,8 @@ async function pickMedia(api, signal, photos) {
     }
   }
   void load(1);
-  const accepted = await ask({ title: '从媒体库选择', icon: 'image', content: box, signal, confirmLabel: '添加到相册' });
+  const accepted = await ask({ title: '从媒体库选择', icon: 'image', content: box, signal,
+    confirmLabel: '添加到相册', canConfirm: () => selected.size > 0 });
   controller.abort();
   return accepted ? [...selected] : [];
 }
@@ -211,7 +234,6 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
     title.placeholder = '比如，十二月的北京';
     title.value = saved?.title || '';
     title.required = true;
-    limitText(title, '相册名称', 80);
     const visibility = node('select');
     visibility.name = 'visibility';
     visibility.add(new Option('私密', 'PRIVATE'));
@@ -222,8 +244,7 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
     description.rows = 2;
     description.placeholder = '写几句话，记下这组照片的故事';
     description.value = saved?.description || '';
-    limitText(description, '相册简介', 500);
-    fields.append(field('相册名称', title), field('可见性', visibility), field('相册简介（选填）', description));
+    fields.append(field('相册名称', title, 80), field('可见性', visibility), field('相册简介（选填）', description, 500));
 
     const chooser = node('input');
     chooser.type = 'file';

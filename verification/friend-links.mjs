@@ -67,7 +67,7 @@ try {
   await admin.getByText('还没有友链', { exact: true }).waitFor();
   await snapshot(admin.locator('.mg-view'), 'admin-empty');
   await checkHome([]);
-  await home.locator('.site-footer').scrollIntoViewIfNeeded();
+  await home.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await snapshot(home, 'empty');
   await button('添加友链');
   await form.locator('[name=url]').fill('javascript:alert(1)');
@@ -107,7 +107,7 @@ try {
   await remove(rows.filter({ hasText: '海边邮局' }));
   await admin.getByText('还没有友链', { exact: true }).waitFor();
   await checkHome([]);
-  await home.locator('.site-footer').scrollIntoViewIfNeeded();
+  await home.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await snapshot(home, 'empty-snow');
   assert.deepEqual(errors, []);
   console.log('写作台与首页友链实际增删、修改、排序、隐藏、显示和刷新通过。');

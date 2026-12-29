@@ -27,14 +27,14 @@
   border-radius: 18px;
   padding: clamp(22px, 3vw, 32px) clamp(22px, 3vw, 36px) 30px;
 }
-.focus-paper::before {
+.focus-paper::before, .focus-page dialog::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
   height: 5px;
   background: repeating-linear-gradient(-50deg, #ca705c 0 10px, transparent 10px 20px, #7e9d8f 20px 30px, transparent 30px 40px);
 }
-[data-season="snow"] .focus-paper::before {
+[data-season="snow"] :is(.focus-paper, .focus-page dialog)::before {
   background: repeating-linear-gradient(-50deg, #b05b65 0 10px, transparent 10px 20px, #6590a8 20px 30px, transparent 30px 40px);
 }
 .focus-paper header {
@@ -155,27 +155,81 @@
   padding-top: 12px;
 }
 .focus-extras label { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 14px; min-height: 40px; }
-.focus-sound { margin: 0; width: 17px; height: 17px; accent-color: var(--green); }
 .focus-paper .focus-hint { font-size: 12px; }
-#focus-options p { margin-block: 15px; }
-#focus-options label {
+.focus-page dialog {
+  width: min(386px, 100% - 28px);
+  padding: 22px clamp(12px, 5vw, 24px) 20px;
+}
+#focus-options .dialog-head { justify-content: start; gap: 10px; }
+#focus-options .dialog-head::before {
+  content: '';
+  width: clamp(36px, 13vw, 54px);
+  aspect-ratio: 1;
+  background: url('/assets/pocket-tomato.svg') center / contain no-repeat;
+}
+#focus-options .dialog-close { margin-left: auto; flex: none; }
+#focus-options h2 { font-size: 21px; }
+.focus-durations { margin-block: 16px 20px; border-block: 1px dashed var(--line); }
+.focus-duration {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-block: 12px;
-  font-size: 14px;
+  justify-content: space-between;
+  gap: 6px;
+  padding-block: 11px;
 }
-#focus-options input {
-  width: 42%;
-  margin-left: auto;
+.focus-duration + .focus-duration { border-top: 1px solid var(--line); }
+.focus-duration label { font-weight: 650; font-size: 15px; }
+.focus-stepper {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto 40px;
+  align-items: center;
+  width: min(174px, 72%);
+  padding: 3px;
+  color: var(--quiet);
   background: var(--field);
-  color: var(--ink);
   border: 1px solid var(--line);
-  padding: 10px;
-  font-size: 16px;
-  border-radius: 7px;
+  border-radius: 10px;
 }
-.focus-save { width: 100%; min-height: 44px; margin-top: 10px; }
+.focus-stepper span { font-size: 12px; margin-right: 8px; }
+.focus-stepper button {
+  padding: 0;
+  min-height: 40px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--tint);
+  color: var(--green);
+  font: 22px/1 sans-serif;
+  touch-action: manipulation;
+}
+.focus-stepper button:hover:enabled { background: var(--green); color: var(--paper); }
+.focus-stepper button:disabled { cursor: default; opacity: .45; }
+.focus-stepper input {
+  appearance: textfield;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.focus-stepper input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.focus-stepper :focus-visible { outline-offset: -2px; }
+.focus-stepper:has(:user-invalid) { border-color: var(--red); }
+.focus-actions { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; }
+.focus-actions button { min-height: 44px; }
+.focus-defaults {
+  font-size: 14px;
+  color: var(--green);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.focus-defaults:hover { background: var(--tint); }
 @media (max-width: 660px) {
   .focus-body { display: block; padding-top: 16px; }
   .focus-paper { padding: 18px 16px; }
@@ -187,11 +241,13 @@
   .focus-totals { margin: 6px 0 12px; }
   .focus-totals b { font-size: 30px; }
   .focus-stamps { width: min(100%, 230px); justify-content: center; }
-  .focus-extras { display: flex; justify-content: space-between; width: 100%; margin-block: 14px 10px; }
+  .focus-extras { display: flex; flex-wrap: wrap; justify-content: space-between; width: 100%; margin-block: 14px 10px; }
 }
 @media (max-width: 355px) {
   .focus-paper h1 { font-size: 20px; }
+  .focus-extras label { font-size: 13px; }
   .focus-paper .focus-radio { padding-inline: 6px; }
   .focus-paper .focus-settings .cat-icon, #focus-indicator .cat-icon { display: none; }
   .focus-page .focus-message, .focus-page .focus-next { font-size: 12px; }
+  #focus-options .dialog-head::before { display: none; }
 }

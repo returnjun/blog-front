@@ -49,11 +49,11 @@ html:has(.sf-dialog[open]) { overflow: hidden; }
   --sf-pad: clamp(16px, 5vw, 24px);
 }
 .sf-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
-.sf-dialog::before {
+body:not(.studio) .sf-dialog::before {
   content: ""; height: 5px; flex: none;
   background: repeating-linear-gradient(-50deg, transparent 0 9px, #ca705c 9px 17px, transparent 17px 26px, var(--st-mark) 26px 34px);
 }
-.sf-dialog::backdrop { background: rgb(26 44 48 / 37%); backdrop-filter: blur(3px); }
+body:not(.studio) .sf-dialog::backdrop { background: rgb(26 44 48 / 37%); backdrop-filter: blur(3px); }
 .sf-head, .sf-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .sf-head { padding: calc(var(--sf-pad) - 3px) var(--sf-pad) 0; }
 .sf-title { margin: 0; font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; letter-spacing: -.025em; }

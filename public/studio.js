@@ -1,9 +1,13 @@
 import { api as request } from './api.js';
+import { installPostalSelects } from './postal-select.js';
+import { setupAccount } from './studio-account.js';
+import { setupRecovery } from './studio-recovery.js';
 import { articleListUrl, articleShelfTitles, readArticleShelf } from './studio-article-shelves.js';
 import { mountActivity } from './studio-activity.js';
 import { renderCommentManagement } from './studio-discussion.js';
 import { flash } from './studio-feedback.js';
 
+installPostalSelects();
 const nav = document.querySelector('#studio-nav');
 const screen = document.querySelector('#studio-screen');
 const check = document.querySelector('#session-check');
@@ -13,6 +17,8 @@ const form = document.querySelector('#sign-in-form');
 const authFeedback = document.querySelector('#auth-feedback');
 const identity = document.querySelector('#identity');
 const signout = document.querySelector('#signout');
+const changePassword = document.querySelector('#change-password');
+const forgotPassword = document.querySelector('#forgot-password');
 const sections = {
   desk: ['工作台', 'home'], ai: ['对话', 'chat'], drafts: [articleShelfTitles.drafts, 'pen'], articles: [articleShelfTitles.finished, 'book'], projects: ['作品展柜', 'case'],
   tools: ['工具口袋', 'grid'], albums: ['相册管理', 'image'], music: ['背景音乐', 'music'],
@@ -92,15 +98,16 @@ function highlightSection(key) {
   }
 }
 
-function showLogin(message) {
+function showLogin(message, tone = 'error') {
   locked = true;
   // 隐藏工作区不会解除原生模态框对登录表单的锁定。关闭后保留编辑中的页面。
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   check.hidden = true;
   workspace.hidden = true;
-  identity.hidden = signout.hidden = true;
+  identity.hidden = signout.hidden = changePassword.hidden = true;
   login.hidden = false;
   authFeedback.textContent = message || '';
+  authFeedback.dataset.tone = tone;
   document.title = '站主登录 · 春日部邮局';
   form.elements.username.focus({ preventScroll: true });
 }
@@ -121,9 +128,10 @@ function showWorkspace(user, resumed = false) {
   authGeneration++;
   locked = false;
   identity.textContent = user.nickname || user.username;
+  identity.title = identity.textContent;
   signout.title = '退出 ' + (user.nickname || user.username);
   check.hidden = login.hidden = true;
-  workspace.hidden = identity.hidden = signout.hidden = false;
+  workspace.hidden = identity.hidden = signout.hidden = changePassword.hidden = false;
   if (resumed && sameUser && dirty?.() && displayed === location.pathname + location.search) {
     document.title = '继续编辑 · 春日部邮局';
     notify('已重新登录，可以继续保存。');
@@ -145,9 +153,9 @@ async function checkSession() {
 }
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  const submit = form.querySelector('button');
+  const submit = form.querySelector('button[type=submit]');
   if (submit.disabled) return;
-  submit.disabled = true;
+  submit.disabled = forgotPassword.disabled = true;
   authFeedback.textContent = '';
   try {
     const user = await request('/admin/session', { method: 'POST', body: {
@@ -156,8 +164,9 @@ form.addEventListener('submit', async event => {
     form.reset();
     showWorkspace(user, true);
   } catch (error) {
+    authFeedback.dataset.tone = 'error';
     authFeedback.textContent = error.message;
-  } finally { submit.disabled = false; }
+  } finally { submit.disabled = forgotPassword.disabled = false; }
 });
 signout.addEventListener('click', async () => {
   if (signout.disabled || !(await mayLeave())) return;
@@ -167,6 +176,9 @@ signout.addEventListener('click', async () => {
   } catch (error) {
     if (error.status !== 401) { flash(error.message, { tone: 'error' }); return; }
   } finally { signout.disabled = false; }
+  endSession('已退出登录。');
+});
+function endSession(message) {
   currentPage?.abort();
   leaveGuard = dirty = null;
   profile = null;
@@ -174,7 +186,42 @@ signout.addEventListener('click', async () => {
   screen.replaceChildren();
   history.replaceState({ studioIndex: historyIndex }, '', '/admin/');
   displayed = '/admin/';
-  showLogin('已退出登录。');
+  showLogin(message, 'success');
+}
+
+const recovery = setupRecovery({
+  api,
+  onReset(username) {
+    // 登录过期后在这里找回密码，仍保留本地编辑以便同一账号重新登录后继续。
+    showLogin('密码已重置，请使用新密码登录写作台。', 'success');
+    form.elements.username.value = username;
+    form.elements.password.focus({ preventScroll: true });
+  }
+});
+forgotPassword.addEventListener('click', () => {
+  const username = form.elements.username.value.trim();
+  form.reset();
+  form.elements.username.value = username;
+  authFeedback.textContent = '';
+  recovery.openReset(username);
+});
+
+setupAccount({
+  trigger: changePassword, api, mark, recovery,
+  getUser() {
+    if (locked || navigating || signout.disabled) return;
+    if (dirty?.()) {
+      flash('请先保存当前修改，或等待操作完成后再修改密码。', { tone: 'info' });
+      return;
+    }
+    return profile;
+  },
+  onChanged(user) {
+    if (profile !== user) return;
+    endSession('密码已修改，请使用新密码重新登录。');
+    form.elements.username.value = user.username;
+    form.elements.password.focus({ preventScroll: true });
+  }
 });
 
 async function mayLeave() {
@@ -357,6 +404,7 @@ async function render() {
   const ctx = {
     section, id: id || null, query, articleShelf, signal, api, go, notify,
     isSessionLocked: () => locked,
+    openRecoveryEmail: recovery.openBinding,
     setArticleShelf: shelf => {
       if (signal.aborted) return;
       highlightSection(shelf === 'drafts' ? 'drafts' : 'articles');

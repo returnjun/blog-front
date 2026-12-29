@@ -1,4 +1,5 @@
 import { icon, node } from './catalog-elements.js';
+import { paintRange } from './postal-controls.js';
 
 const storageKey = 'kasukabe:reading-layout';
 const presets = [[0, '标准'], [50, '舒展'], [100, '满宽']];
@@ -58,7 +59,7 @@ export function mountReadingWidth(strip, body, hasOutline, onLayout, signal) {
     choices.append(option);
   }
   const position = node('label', 'reading-width-position');
-  const top = node('input');
+  const top = node('input', 'postal-switch');
   top.type = 'checkbox';
   top.checked = settings.top;
   position.append(top, '把目录移到顶部');
@@ -70,6 +71,7 @@ export function mountReadingWidth(strip, body, hasOutline, onLayout, signal) {
   function apply() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
+    paintRange(range);
     if (narrow.matches && document.activeElement === top) range.focus({ preventScroll: true });
     position.hidden = !hasOutline || narrow.matches;
     for (const option of choices.children) {

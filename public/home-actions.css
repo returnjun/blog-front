@@ -88,8 +88,8 @@ body[data-home-actions]:has(#focus-indicator:not([hidden])) { --timer-slot: 60px
   visibility: hidden;
 }
 
-/* With no usable margin, place the idle player and back button together in
-   a normal row above the signature. Only active playback stays within reach. */
+/* With no usable margin, place the idle player and back button together
+   above the landscape. Only active playback stays within reach. */
 body[data-home-actions="footer"]:has(> .site-footer:not(.reading-dock)) {
   flex-flow: row wrap;
   align-items: center;

@@ -87,20 +87,63 @@ try {
   assert.equal(new URL(page.url()).pathname, '/tools/future-letter');
   assert.equal(await page.locator('.future-to strong').innerText(), email);
   console.log('隔离注册、登录和回跳通过', reader.id);
+  const board = await context.newPage();
+  await board.goto('/decisions');
+  await board.locator('.dc-actions .primary').click();
+  const decision = board.locator('.dc-form input[type=date]');
+  await decision.click();
+  const nested = board.locator('.postal-calendar[open]');
+  await nested.waitFor();
+  await board.keyboard.press('Escape');
+  await nested.waitFor({ state: 'detached' });
+  assert.ok(await board.locator('.dc-compose').isVisible());
+  await decision.click();
+  const target = nested.locator('.pc-grid button:not([aria-pressed=true]):enabled').first();
+  const selectedDay = await target.getAttribute('data-date');
+  await target.click();
+  assert.equal(await decision.inputValue(), selectedDay);
+  await board.close();
+  console.log('写决定时选择日期、分层退出通过，未提交决定');
   const wrong = await context.request.get(api, { headers: { 'X-Blog-Expected-Author': 'READER:0' } });
   assert.equal(wrong.status(), 409, '后端应拒绝读者身份错位请求');
   await fill('subject', '想给未来的我一点时间');
   await fill('body', '亲爱的我，\n窗台上的小番茄开花了吗？');
   await click('一年后');
+  const delivery = form.locator('input[name=deliverAt]');
+  const preset = await delivery.inputValue();
+  const picker = page.locator('.postal-calendar[open]');
+  await delivery.click();
+  assert.equal(await picker.locator('.pc-grid [aria-pressed=true]').getAttribute('data-date'), preset.slice(0, 10));
+  await picker.locator('.pc-prev').click();
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'detached' });
+  assert.equal(await delivery.inputValue(), preset);
+  await delivery.click();
+  await picker.locator('.pc-clock select').first().selectOption('10');
+  await picker.locator('.pc-clock select').last().selectOption('37');
+  await picker.locator('.pc-done').click();
+  const picked = preset.slice(0, 10) + 'T10:37';
+  assert.equal(await delivery.inputValue(), picked);
   await page.locator('.site-nav a[href="/tools"]').click();
   await page.locator('.pocket-future').click();
   // 未完成读者身份核对时，页面模板内有隐藏的空表单。
   await form.waitFor({ state: 'visible' });
+  assert.equal(await delivery.inputValue(), picked);
   assert.equal(await form.locator('textarea').inputValue(), '亲爱的我，\n窗台上的小番茄开花了吗？');
   const widths = [280, 320, 360, 390, 460, 600, 768, 801, 960, 1280];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, String(width));
+    if ([280, 390, 1280].includes(width)) {
+      await delivery.click();
+      assert.ok(await picker.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+      assert.ok(await picker.locator('.pc-clock select').evaluateAll(fields =>
+        fields.length === 2 && fields.every(field => field.clientHeight < 48 && field.scrollWidth <= field.clientWidth)));
+      assert.equal(await picker.locator('.pc-grid [aria-pressed=true]').getAttribute('data-date'), picked.slice(0, 10));
+      if (QA_OUT) await picker.screenshot({ path: join(QA_OUT, 'calendar-' + width + '.png') });
+      await page.keyboard.press('Escape');
+      await picker.waitFor({ state: 'detached' });
+    }
     if (width === 390) await shot('letter-mobile');
   }
   await shot('letter');
@@ -111,6 +154,8 @@ try {
   await click('封好这封信');
   const cancelled = await withResponse(api, 'POST', '确认封信');
   assert.equal(cancelled.status, 'PENDING');
+  assert.equal(Date.parse(cancelled.deliverAt), Date.parse(picked));
+  console.log('本地时间选择、草稿恢复与预约一致', picked, cancelled.deliverAt);
   await click('撤回');
   await withResponse(api + '/' + cancelled.id, 'DELETE', '确认撤回');
   await page.locator('.future-empty').waitFor();

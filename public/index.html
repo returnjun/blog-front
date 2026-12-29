@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/weather-card.css">
   <link rel="stylesheet" href="/catalog.css">
+  <link rel="stylesheet" href="/studio-feedback.css">
   <link rel="stylesheet" href="/discussion.css">
   <link rel="stylesheet" href="/article-reading.css">
   <link rel="stylesheet" href="/article-reading-tools.css">
@@ -27,6 +28,10 @@
   <link rel="stylesheet" href="/pocket.css">
   <link rel="stylesheet" href="/future-letter.css">
   <link rel="stylesheet" href="/home-actions.css">
+  <link rel="stylesheet" href="/postal-rail.css">
+  <link rel="stylesheet" href="/postal-select.css">
+  <link rel="stylesheet" href="/postal-calendar.css">
+  <link rel="stylesheet" href="/postal-controls.css">
   <script type="module" src="/app.js"></script>
   <script type="module" src="/music-player.js"></script>
 </head>
@@ -100,13 +105,20 @@
       </div>
     </section>
   </aside>
-  <footer class="site-footer"><div class="wrap footer-frame">
-    <div class="footer-inner">
-      <span><img src="/assets/mailbox.svg" alt="" width="21" height="26">春日部邮局</span>
-      <small id="site-online" title="最近 90 秒内浏览公开页面的活跃访客" hidden></small>
-      <a href="/admin/"><svg class="icon"><use href="/icons.svg#pen"/></svg>站主写作台</a>
-    </div>
-  </div></footer>
+  <footer class="site-footer">
+    <div class="wrap footer-frame"></div>
+    <nav class="postal-rail" aria-label="邮局快捷入口">
+      <button class="postal-toggle" type="button" aria-expanded="false" aria-controls="postal-links" aria-label="打开邮局菜单">
+        <img src="/assets/mailbox.svg" alt="" width="19" height="24">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#close"/></svg>
+      </button>
+      <div class="footer-inner" id="postal-links">
+        <a class="postal-home" href="/" title="返回首页"><img src="/assets/mailbox.svg" alt="" width="26" height="32"><span>春日部邮局</span></a>
+        <small id="site-online" title="最近 90 秒内浏览公开页面的活跃访客" hidden><span class="postal-status">在线</span> <span><b></b> 人</span></small>
+        <a class="postal-studio" href="/admin/"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pen"/></svg><span>站主写作台</span></a>
+      </div>
+    </nav>
+  </footer>
   <dialog id="search-dialog" aria-labelledby="search-heading">
     <div class="dialog-head"><h2 id="search-heading">搜索文章</h2><button type="button" class="dialog-close" aria-label="关闭搜索"><svg class="icon"><use href="/icons.svg#close"/></svg></button></div>
     <form action="/articles" method="get" id="site-search">

@@ -204,7 +204,18 @@
 .sa-note { flex: 1; min-width: 120px; }
 .sa-delete { margin-right: auto; }
 .sa-delete + .sa-note { text-align: right; }
-.sa-browser { display: grid; gap: 12px; }
+.studio .sf-dialog:has(.sa-browser) { width: min(610px, calc(100% - 24px)); }
+.sa-browser { display: grid; gap: 14px; }
+.sa-browser-head {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  gap: 6px; padding-bottom: 10px; border-bottom: 1px dashed var(--line);
+}
+.sa-browser-head .st-btn { min-height: 36px; padding: 6px 9px; font-size: 13px; }
+.sa-browser-empty {
+  display: grid; gap: 4px; text-align: center; padding: 86px 10px 16px;
+  background: var(--st-soft) url('/assets/album-camera.svg') center 15px / 72px 62px no-repeat;
+  border-radius: 12px; border: 1px dashed var(--st-mark);
+}
 .sa-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 9px; }
 .sa-choice {
   position: relative;
@@ -226,10 +237,17 @@
   border-top-left-radius: 6px;
   padding: 2px 5px;
 }
-.sa-choice[aria-pressed=true]::after { content: "✓"; }
+.sa-choice[aria-pressed=true]::after {
+  content: attr(data-order); border-radius: 50%; right: 4px; bottom: 4px;
+  box-sizing: border-box; min-width: 24px; height: 24px; line-height: 24px; padding: 0 4px;
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.sa-choice:enabled:hover { border-color: var(--st-mark); }
+.sa-browser .sa-pager:empty { display: none; }
 .sa-empty-page { grid-column: 1/-1; }
 .sa-pager { justify-content: space-between; }
 @container albums (max-width: 605px) {
+  .studio .sa-fields :is(input[name], textarea, select) { font-size: 16px; }
   .sa-drop { padding: 15px; }
   .sa-hint { flex-basis: calc(100% - 70px); }
   .sa-drop .st-btn { flex: 1; white-space: nowrap; padding-inline: 7px; }

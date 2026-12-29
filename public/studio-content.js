@@ -1,6 +1,7 @@
 import { approvePublicArticleMedia, uploadArticleBodyMedia, uploadArticleImage } from './studio-article-media.js';
 import { ask, flash } from './studio-feedback.js';
-import { validateLength } from './studio-text.js';
+import { bindLengthCounter, validateLength } from './studio-text.js';
+import { bindPostalCalendar } from './postal-calendar.js';
 import { commentSetting } from './studio-discussion.js';
 import { createInlineMediaEditor } from './inline-media-editor.js';
 import { articlePreviewButton } from './studio-article-preview.js';
@@ -42,6 +43,16 @@ function el(tag, text, className) {
   if (className) node.className = className;
   if (text != null) node.textContent = text;
   return node;
+}
+
+function deliverySummary(entries) {
+  const receipt = el('dl', null, 'sc-delivery');
+  for (const [label, value] of entries) {
+    const detail = el('dd');
+    detail.append(value);
+    receipt.append(el('dt', label), detail);
+  }
+  return receipt;
 }
 
 function icon(name) {
@@ -323,10 +334,17 @@ function createField(key, record, section) {
     control.min = '1000-01-01';
     control.max = '9999-12-31';
   }
+  if (key === 'summary') control.placeholder = section === 'projects' ? '用几句话介绍这件作品' : '用几句话概括这篇文章';
   if (key === 'entryUrl') control.placeholder = '站内路径或 https://…';
   control.name = key;
   fillControl(control, fieldValue(record, key) ?? initial);
   control.id = 'sc-' + key;
+  if (type === 'date' || type === 'datetime-local') {
+    bindPostalCalendar(control, {
+      title: labelText, zone: '北京时间',
+      clock: () => ({ now: beijingInput(new Date().toISOString()) })
+    });
+  }
   label.htmlFor = control.id;
   wrapper.append(label, control);
   return { wrapper, control };
@@ -372,16 +390,61 @@ function fillControl(control, value) {
   if (control.value !== target) control.value = target;
 }
 
+function pickerRow(media, imagesOnly, select) {
+  const row = el('div', null, 'sc-media-row');
+  const ready = media.status === 'READY';
+  const image = media.mime?.startsWith('image/');
+  const thumb = el('span', null, 'sc-media-thumb');
+  const type = media.mime?.split('/')[0];
+  thumb.append(icon({ image: 'image', audio: 'music', video: 'play' }[type] || 'link'));
+  if (ready && ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(media.mime)) {
+    const preview = el('img');
+    preview.alt = '';
+    preview.loading = 'lazy';
+    preview.addEventListener('error', () => preview.remove(), { once: true });
+    preview.src = '/media/' + media.id;
+    thumb.append(preview);
+  }
+  const info = el('div');
+  const access = el('span', visibility[media.visibility], 'sc-media-access');
+  if (media.visibility === 'PRIVATE') access.prepend(icon('lock'));
+  const meta = el('small');
+  meta.append(access, '#' + media.id + ' · ' + (media.mime || '文件'));
+  info.append(el('strong', media.name), meta);
+  let reason = '';
+  if (!ready) reason = { UPLOADING: '上传中', DELETING: '删除中' }[media.status] || '暂不可用';
+  else if (imagesOnly && !image) reason = '仅限图片';
+  const pick = button(reason || '选择', () => select(media));
+  pick.setAttribute('aria-label', (reason || '选择') + ' ' + media.name);
+  pick.disabled = !!reason;
+  row.append(thumb, info, pick);
+  return row;
+}
+
 function showMediaPicker(root, { api, signal }, mode, onPick) {
   const dialog = el('dialog', null, 'sc-dialog st-panel');
   const head = el('div', null, 'sc-heading');
   const title = el('h2', mode === 'body' ? '插入媒体' : '选择图片');
+  title.prepend(icon('image'));
   title.id = 'sc-picker-title';
   dialog.setAttribute('aria-labelledby', title.id);
-  const close = button('关闭', () => dialog.close());
+  const close = button(null, () => dialog.close(), 'dialog-close');
+  close.setAttribute('aria-label', '关闭');
+  close.append(icon('close'));
   head.append(title, close);
-  const content = el('div');
-  dialog.append(head, content);
+  const filter = el('label', null, 'sc-picker-filter');
+  const search = el('input');
+  search.type = 'search';
+  search.placeholder = '按文件名或 ID 筛选本页';
+  search.setAttribute('aria-label', search.placeholder);
+  filter.append(icon('search'), search);
+  const content = el('div', null, 'sc-picker-content');
+  const count = el('small', '', 'sc-picker-count');
+  count.setAttribute('role', 'status');
+  const pager = el('div', null, 'sc-pager');
+  const footer = el('div', null, 'sc-picker-footer');
+  footer.append(count, pager);
+  dialog.append(head, filter, content, footer);
   root.append(dialog);
   const loading = new AbortController();
   const dispose = () => {
@@ -392,33 +455,72 @@ function showMediaPicker(root, { api, signal }, mode, onPick) {
   signal.addEventListener('abort', dispose, { once: true });
   dialog.addEventListener('close', dispose, { once: true });
   dialog.showModal();
+  dialog.addEventListener('keydown', event => {
+    if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey ||
+        !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    if (event.target !== search && !content.contains(event.target)) return;
+    const picks = [...content.querySelectorAll('.sc-media-row:not([hidden]) button:enabled')];
+    if (!picks.length) return;
+    event.preventDefault();
+    const index = picks.indexOf(event.target);
+    if (event.key === 'ArrowDown') picks[Math.min(index + 1, picks.length - 1)].focus();
+    else if (index < 0) picks.at(-1).focus();
+    else (picks[index - 1] || search).focus();
+  });
+  function select(media) {
+    onPick(media);
+    dialog.close();
+  }
   async function load(page) {
-    content.replaceChildren(el('p', '正在读取媒体…'));
+    filter.hidden = footer.hidden = true;
+    search.value = '';
+    content.replaceChildren(el('p', '正在读取媒体…', 'sc-empty'));
+    close.focus({ preventScroll: true });
     try {
       const { items, total } = await api('/admin/media?page=' + page + '&size=' + pageSize, { signal: loading.signal });
       if (loading.signal.aborted) return;
-      content.replaceChildren();
-      if (!items.length) content.append(el('p', '媒体库里还没有文件。'));
-      for (const media of items) {
-        const row = el('div', null, 'sc-media-row');
-        const info = el('div');
-        info.append(el('strong', media.name), el('small', '#' + media.id + ' · ' + visibility[media.visibility] + ' · ' + media.mime));
-        const pick = button('选择', () => { onPick(media); dialog.close(); });
-        pick.setAttribute('aria-label', '选择 ' + media.name);
-        pick.disabled = media.status !== 'READY' || (mode !== 'body' && !media.mime?.startsWith('image/'));
-        row.append(info, pick);
-        content.append(row);
-      }
       const last = pageCount(total);
+      if (!items.length && page > last) return load(last);
+      const empty = el('div', null, 'sc-empty');
+      empty.append(icon('image'), el('strong', items.length ? '本页没有匹配的文件' : '媒体库里还没有文件。'));
+      if (!items.length) {
+        empty.append(el('small', '上传到媒体库后，文件会出现在这里。'));
+        content.replaceChildren(empty);
+        return;
+      }
+      empty.append(button('清除筛选', () => {
+        search.value = '';
+        applyFilter();
+        search.focus();
+      }));
+      const rows = items.map(media => pickerRow(media, mode !== 'body', select));
+      content.replaceChildren(...rows, empty);
+      function applyFilter() {
+        const query = search.value.trim().toLowerCase();
+        let matches = 0;
+        rows.forEach((row, i) => {
+          const media = items[i];
+          row.hidden = !media.name.toLowerCase().includes(query) && !('#' + media.id).includes(query);
+          if (!row.hidden) matches++;
+        });
+        count.textContent = query ? '本页匹配 ' + matches + ' 项' : '共 ' + total + ' 个文件';
+        empty.hidden = matches > 0;
+        content.scrollTop = 0;
+      }
+      search.oninput = applyFilter;
+      filter.hidden = footer.hidden = false;
+      applyFilter();
+      pager.replaceChildren();
       if (last > 1) {
-        const pager = el('div', null, 'sc-pager');
         if (page > 1) pager.append(button('上一页', () => load(page - 1)));
         pager.append(el('span', page + ' / ' + last));
         if (page < last) pager.append(button('下一页', () => load(page + 1)));
-        content.append(pager);
       }
     } catch (error) {
-      if (!loading.signal.aborted) content.replaceChildren(el('p', error.message), button('重试', () => load(page)));
+      if (loading.signal.aborted) return;
+      const problem = el('div', null, 'sc-empty');
+      problem.append(el('span', error.message, 'st-error'), button('重试', () => load(page)));
+      content.replaceChildren(problem);
     }
   }
   load(1);
@@ -442,19 +544,27 @@ function addCoverDrop(wrapper, control, onFile) {
   image.alt = '文章封面预览';
   image.draggable = false;
   const hint = el('span');
+  const guide = el('small', 'JPG、PNG、GIF、WebP · 最大 25 MB');
+  const upload = icon('upload');
   const feedback = el('p', '', 'sc-cover-feedback');
   feedback.setAttribute('role', 'status');
-  zone.append(image, hint);
+  zone.append(upload, image, hint, guide);
   wrapper.append(chooser, zone, feedback);
   let previewUrl = '';
   function refresh() {
     const saved = /^[1-9]\d*$/.test(control.value) ? '/media/' + control.value : '';
     const src = previewUrl || saved;
-    image.hidden = !src;
     if (src && image.getAttribute('src') !== src) image.src = src;
     if (!src) image.removeAttribute('src');
-    hint.textContent = previewUrl ? '正在上传封面…' : saved ? '拖入新图或点击更换封面' : '拖入封面图片，或点击选择';
+    const unavailable = src && image.complete && !image.naturalWidth;
+    image.hidden = !src || unavailable;
+    upload.toggleAttribute('hidden', !image.hidden);
+    guide.hidden = !!src;
+    if (unavailable) hint.textContent = '无法预览图片，点击更换封面';
+    else hint.textContent = previewUrl ? '正在上传封面…' : saved ? '拖入新图或点击更换封面' : '拖入封面图片，或点击选择';
   }
+  image.addEventListener('error', refresh);
+  image.addEventListener('load', refresh);
   function receive(files) {
     if (!files?.length || zone.matches(':disabled')) return;
     if (files.length !== 1) {
@@ -539,6 +649,7 @@ function addMarkdownPreview(wrapper, control, insertMedia, surface) {
   const view = button(surface ? '正文预览' : '预览', () => switchTo('preview'), 'sc-edit-tab');
   const source = surface ? button('Markdown 源码', () => switchTo('source'), 'sc-edit-tab') : null;
   const insert = button('插入媒体', insertMedia, 'sc-media-button');
+  insert.setAttribute('aria-haspopup', 'dialog');
   tabs.append(write);
   if (source) tabs.append(source);
   tabs.append(view);
@@ -641,12 +752,19 @@ async function renderEditor(root, ctx) {
   }
   const keys = [spec.title, ...(section === 'tools' ? [] : ['summary']), spec.body, ...spec.metadata];
   const controls = {};
+  const counters = [];
   let bodyEditor, surface, refreshTime, bodyUploading = false;
   for (const key of keys) {
     const { wrapper, control } = createField(key, record, section);
     if (about && ['articleType', 'slug', 'tags', 'contentDate', 'featuredRank'].includes(key))
       wrapper.hidden = true;
     if (about && key === 'title') wrapper.querySelector('label').textContent = '页面标题';
+    const limit = editorLimits[section][key];
+    if (limit) {
+      const caption = wrapper.querySelector('label');
+      caption.classList.add('st-count-label');
+      counters.push(bindLengthCounter(control, caption, limit));
+    }
     controls[key] = control;
     const isMetadata = spec.metadata.includes(key);
     (isMetadata ? settings : page).append(wrapper);
@@ -662,7 +780,10 @@ async function renderEditor(root, ctx) {
         group.classList.add('sc-cover-field');
         coverField = addCoverDrop(wrapper, control, file => uploadCover(file, choose));
       }
-      group.append(button('从媒体库选择', () => showMediaPicker(root, ctx, key, choose), 'sc-media-button'));
+      const browse = button('从媒体库选择', () => showMediaPicker(root, ctx, key, choose), 'sc-media-button');
+      browse.prepend(icon('image'));
+      browse.setAttribute('aria-haspopup', 'dialog');
+      group.append(browse);
       wrapper.append(group);
     }
     if (key === spec.body) {
@@ -848,6 +969,7 @@ async function renderEditor(root, ctx) {
   }
   function refreshActions() {
     // 保存、合并冲突和还原版本都会通过代码填回字段，不触发 input。
+    for (const refresh of counters) refresh();
     editorLengthError();
     validateTime();
     discussionSetting?.show(record.id, !!record.deletedAt, record.status);
@@ -1069,9 +1191,10 @@ async function renderEditor(root, ctx) {
     if (action === 'trash' || action === 'offline') {
       const trash = action === 'trash';
       const label = record[spec.title] || '未命名' + spec.name;
-      const message = '「' + label + '」' + (trash ? '将移入回收站，之后可以恢复。' : '下线后访客将无法访问，之后可以重新发布。');
+      const message = trash ? '移入回收站后可以恢复。' : '下线后访客将无法访问，之后可以重新发布。';
       if (!await ask({
         title: trash ? '移入回收站？' : '下线' + spec.name + '？', tone: 'danger', signal,
+        content: deliverySummary([[spec.name, label], ['当前状态', statusOf(record)]]),
         message: message + (record.scheduledAt ? '定时发布也会取消。' : '') + (anyChanges() ? '本页未保存的修改会丢失。' : ''),
         confirmLabel: trash ? '移入回收站' : '确认下线', cancelLabel: '取消'
       })) { if (!signal.aborted) schedule(); return; }
@@ -1109,7 +1232,10 @@ async function renderEditor(root, ctx) {
         if (record.id) data.version = record.version;
         if (record.status === 'PUBLISHED' && !await ask({
           title: '将已发表的文章改为定时发布？', signal,
-          message: '确认后文章会立即下线，直到 ' + scheduleLabel(data.publicationTime) + ' 再按所选可见性发布。取消定时后文章仍会保持下线。',
+          icon: 'calendar',
+          message: '确认后文章会立即下线，到时按下方设置发布。取消定时后文章仍会保持下线。',
+          content: deliverySummary([['文章', data.title], ['发布时间', el('time', scheduleLabel(data.publicationTime))],
+            ['可见性', visibility[data.visibility]]]),
           confirmLabel: '下线并定时发布', cancelLabel: '继续编辑'
         })) return;
         const ids = await allowPublicMedia('schedule');

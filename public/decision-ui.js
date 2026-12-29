@@ -1,6 +1,7 @@
 import { icon, node } from './catalog-elements.js';
 import { firstDay, lastDay, validDate } from './decision-calendar.js';
 import { photoPicker } from './decision-photos.js';
+import { bindPostalCalendar } from './postal-calendar.js';
 
 export const monthDay = value => Number(value.slice(5, 7)) + '月' + Number(value.slice(8)) + '日';
 export const longDate = value => value.slice(0, 4) + '年' + monthDay(value);
@@ -20,7 +21,7 @@ export function notice() {
   status.setAttribute('role', 'status');
   return status;
 }
-function dateInput(value, label) {
+function dateInput(value, label, today, jump = false) {
   const date = node('input', 'dc-date-input');
   date.type = 'date';
   date.value = value;
@@ -28,6 +29,7 @@ function dateInput(value, label) {
   date.max = lastDay;
   date.required = true;
   date.setAttribute('aria-label', label);
+  bindPostalCalendar(date, { title: label, clock: () => ({ now: today }), jump });
   return date;
 }
 export function pages(page, total, limit, go) {
@@ -52,7 +54,7 @@ export function timeline({ days, today, selected, counts, pick, move }) {
   const extra = days[0].slice(0, 7) === last.slice(0, 7) ? '' : ' — ' +
     (days[0].slice(0, 4) === last.slice(0, 4) ? '' : last.slice(0, 4) + ' 年 ') + Number(last.slice(5, 7)) + ' 月';
   const title = mark('h2', '', label + extra, 'calendar');
-  const jump = dateInput(selected || (days.includes(today) ? today : days[0]), '跳转日期');
+  const jump = dateInput(selected || (days.includes(today) ? today : days[0]), '跳转日期', today, true);
   jump.addEventListener('change', () => { if (validDate(jump.value)) pick(jump.value); });
   heading.append(title, jump, button('今天', () => pick(today), 'dc-btn dc-today'));
   const row = node('div', 'dc-week');
@@ -99,7 +101,7 @@ export function composer(board, { viewer, selected, today, signal, request, go }
     wrap.append(input);
     form.append(wrap);
   };
-  const date = dateInput(selected || today, '决定日期');
+  const date = dateInput(selected || today, '决定日期', today);
   field('决定日期', date);
   const what = node('input');
   what.autofocus = true;

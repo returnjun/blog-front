@@ -77,6 +77,26 @@ try {
     reports.push({ path, status: response.status(), code: result.code, id: result.data?.id });
     return result.data;
   }
+  async function openRemoval(page, trigger, kind, text) {
+    await page.bringToFront();
+    await trigger.click();
+    const prompt = page.getByRole('dialog', { name: '撤回这条' + kind + '？', exact: true });
+    await prompt.waitFor();
+    assert.equal(await prompt.locator('.rd-removal-preview').textContent(), text);
+    assert.ok(await button(prompt, '取消').evaluate(el => el === document.activeElement));
+    return prompt;
+  }
+  async function approveRemoval(page, prompt, kind, path) {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'DELETE' && new URL(r.url()).pathname === '/api/v1' + path),
+      button(prompt, '撤回' + kind).press('Enter')
+    ]);
+    assert.equal(response.status(), 200);
+    assert.equal(await response.request().headerValue('x-blog-expected-author'), 'READER:' + originalId);
+    assert.equal((await response.json()).code, '0000');
+    await prompt.waitFor({ state: 'detached' });
+    reports.push({ path, status: response.status(), method: 'DELETE' });
+  }
 
   const first = await register(1, '山茶读者');
   const second = await register(2, '云朵读者');
@@ -210,15 +230,15 @@ try {
   const visible = (await api(threadPath)).items.find(item => item.id === published.id);
   assert.equal(visible.mine, false);
   assert.equal(await login(first, true), originalId);
-  await reading.bringToFront();
-  reading.once('dialog', dialog => dialog.accept());
-  const [withdrawn] = await Promise.all([
-    reading.waitForResponse(r => r.request().method() === 'DELETE' &&
-      new URL(r.url()).pathname === '/api/v1/reader/comments/' + published.id),
-    button(ownRow, '撤回').click()
-  ]);
-  assert.equal(withdrawn.status(), 200);
-  assert.equal(await withdrawn.request().headerValue('x-blog-expected-author'), 'READER:' + originalId);
+  const withdraw = button(ownRow, '撤回');
+  const prompt = await openRemoval(reading, withdraw, '评论', draft);
+  await evidence(reading, 'withdraw-comment');
+  await reading.keyboard.press('Escape');
+  await prompt.waitFor({ state: 'detached' });
+  assert.ok(await withdraw.evaluate(el => el === document.activeElement));
+  assert.equal((await api(mine)).items[0].id, published.id);
+  await openRemoval(reading, withdraw, '评论', draft);
+  await approveRemoval(reading, prompt, '评论', '/reader/comments/' + published.id);
   await ownRow.waitFor({ state: 'detached' });
   await visitor.reload();
   await visitor.locator('#comments .rd-meta').waitFor();
@@ -252,6 +272,25 @@ try {
   assert.equal((await api(thread)).items[0].id, message.id);
   assert.equal(message.author.nickname, first.nickname);
   await evidence(board, 'decision-message');
+  const removeDecision = button(post, '撤回这条决定');
+  const decisionPrompt = await openRemoval(board, removeDecision, '决定', title);
+  await decisionPrompt.getByText(/相关留言/).waitFor();
+  await evidence(board, 'withdraw-decision');
+  // 跨页关闭不应执行删除；返回后仍能正常撤回留言和决定。
+  await board.goBack();
+  await button(board, '回到第一页').waitFor();
+  await decisionPrompt.waitFor({ state: 'detached' });
+  assert.equal((await api(thread)).items[0].id, message.id);
+  await board.goForward();
+  await post.locator('.dc-discuss').click();
+  const replyPrompt = await openRemoval(board, button(post, '撤回这条留言'), '留言', reply);
+  await approveRemoval(board, replyPrompt, '留言', thread + '/' + message.id);
+  await post.locator('.dc-first').waitFor();
+  assert.equal((await api(thread)).total, 0);
+  await openRemoval(board, removeDecision, '决定', title);
+  await approveRemoval(board, decisionPrompt, '决定', '/decisions/' + created.id);
+  await post.waitFor({ state: 'detached' });
+  assert.equal((await api('/decisions?' + params)).total, 0);
   await observer.getByRole('heading', { name: first.nickname, exact: true }).waitFor();
   await account.bringToFront();
   const [exit] = await Promise.all([

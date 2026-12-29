@@ -193,10 +193,24 @@ try {
   await capture(phone, 'phone-footer');
   const rail = await phone.locator('postal-sky .ambient-rail').boundingBox();
   const village = await phone.locator('postal-sky .village-west').boundingBox();
-  const footer = await phone.locator('.footer-inner').boundingBox();
-  assert.ok(footer.y + footer.height < Math.min(rail.y, village.y));
+  const postal = phone.locator('.postal-rail');
+  const opener = postal.locator('.postal-toggle');
+  const folded = await opener.isVisible();
+  const entry = folded ? opener : postal.locator('.footer-inner');
+  const atEnd = await entry.boundingBox();
+  assert.ok(atEnd.x >= 0 && atEnd.x + atEnd.width <= phone.viewportSize().width / 2 && atEnd.y >= 0 &&
+    atEnd.y + atEnd.height < Math.min(rail.y, village.y), '手机左侧邮局入口应避开火车与村庄');
+  if (folded) {
+    await opener.tap();
+    assert.equal(await opener.getAttribute('aria-expanded'), 'true');
+    await postal.getByRole('link', { name: '站主写作台' }).waitFor();
+    await phone.keyboard.press('Escape');
+    assert.equal(await opener.getAttribute('aria-expanded'), 'false');
+  }
   await phone.locator('.home-back-top').tap();
   await phone.waitForFunction(() => scrollY === 0);
+  const atTop = await entry.boundingBox();
+  assert.ok(Math.abs(atTop.x - atEnd.x) <= 1 && Math.abs(atTop.y - atEnd.y) <= 1, '返回顶部后左侧邮局入口应保持原位');
   await phone.getByRole('radio', { name: '晴天', exact: true }).tap();
   await checkWeather(phone.locator('postal-sky'), 'sun');
   await phone.locator('.sky-open').tap();

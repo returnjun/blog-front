@@ -76,7 +76,7 @@ export function trackPublicPage(signal, { slug, articleStats } = {}) {
         : await api(slug ? '/analytics/articles/' + encodeURIComponent(slug) : '/analytics/site', { signal });
       if (signal.aborted) return;
       if (id) needsVisit = false;
-      footer.textContent = '全站在线 ' + number.format(result.siteOnline) + ' 人';
+      footer.querySelector('b').textContent = number.format(result.siteOnline);
       footer.hidden = false;
       if (visitors) {
         let visible = false;

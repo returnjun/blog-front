@@ -177,6 +177,45 @@ export function mountFocusIndicator(container) {
   sync();
 }
 
+function mountDurations(form) {
+  const fields = form.querySelector('.focus-durations');
+  const setters = modes.map(mode => {
+    const row = node('div', 'focus-duration');
+    const label = node('label', '', labels[mode]);
+    const controls = node('div', 'focus-stepper');
+    const input = node('input');
+    Object.assign(input, { name: mode, type: 'number', inputMode: 'numeric', min: 1, max: 90, required: true });
+    label.htmlFor = input.id = 'duration-' + mode;
+    const minus = node('button', '', '−');
+    const plus = node('button', '', '+');
+    minus.type = plus.type = 'button';
+    minus.setAttribute('aria-label', labels[mode] + '减少一分钟');
+    plus.setAttribute('aria-label', labels[mode] + '增加一分钟');
+    function sync() {
+      minus.disabled = input.valueAsNumber <= Number(input.min);
+      plus.disabled = input.valueAsNumber >= Number(input.max);
+    }
+    function step(direction) {
+      if (!input.value) input.value = input.min;
+      else input.stepUp(direction);
+      sync();
+    }
+    input.addEventListener('input', sync);
+    minus.addEventListener('click', () => step(-1));
+    plus.addEventListener('click', () => step(1));
+    controls.append(minus, input, node('span', '', '分钟'), plus);
+    row.append(label, controls);
+    fields.append(row);
+    return durations => {
+      input.value = durations[mode];
+      sync();
+    };
+  });
+  const fill = durations => setters.forEach(set => set(durations));
+  form.querySelector('.focus-defaults').addEventListener('click', () => fill(initialClock().durations));
+  return fill;
+}
+
 export function renderFocusClock(main, signal) {
   document.title = '番茄专注钟 · 春日部邮局';
   const page = node('div', 'wrap focus-page');
@@ -204,27 +243,34 @@ export function renderFocusClock(main, signal) {
           <div class="focus-stamps" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           <p class="focus-next"></p>
           <div class="focus-extras">
-            <label><input type="checkbox" class="focus-sound">结束时响铃</label>
+            <label><input type="checkbox" class="focus-sound postal-switch">结束时响铃</label>
             <button type="button" class="focus-radio" aria-controls="radio-panel">春日部电台</button>
           </div>
           <p class="focus-hint"></p>
         </aside>
       </div>
     </section>
-    <dialog aria-labelledby="focus-options-title">
+    <dialog aria-labelledby="focus-options-title" aria-describedby="focus-options-help">
       <form id="focus-options">
         <div class="dialog-head">
-          <h2 id="focus-options-title">调整时长</h2>
+          <div>
+            <h2 id="focus-options-title">调整时长</h2>
+            <p id="focus-options-help">每段可设为 1 至 90 分钟。</p>
+          </div>
           <button type="button" class="dialog-close" aria-label="关闭"></button>
         </div>
-        <p>每段可设为 1 至 90 分钟。</p>
-        <button type="submit" class="primary focus-save">保存</button>
+        <div class="focus-durations"></div>
+        <div class="focus-actions">
+          <button type="button" class="focus-defaults">恢复默认</button>
+          <button type="submit" class="primary focus-save">保存</button>
+        </div>
       </form>
     </dialog>`;
   page.prepend(crumb('番茄专注钟', 'tools'));
   main.replaceChildren(page);
   const get = selector => page.querySelector(selector);
   const options = get('#focus-options');
+  const fillDurations = mountDurations(options);
   const dialog = get('dialog');
   const settings = get('.focus-settings');
   const toggle = get('.focus-toggle');
@@ -236,16 +282,11 @@ export function renderFocusClock(main, signal) {
     button.dataset.mode = mode;
     button.addEventListener('click', () => dispatch(mode));
     get('.focus-modes').append(button);
-    const input = node('input');
-    Object.assign(input, { name: mode, type: 'number', inputMode: 'numeric', min: 1, max: 90, required: true });
-    const label = node('label', '', labels[mode]);
-    label.append(input, ' 分钟');
-    get('.focus-save').before(label);
     return button;
   });
   settings.prepend(icon('settings'));
   settings.addEventListener('click', () => {
-    for (const mode of modes) options.elements[mode].value = current.durations[mode];
+    fillDurations(current.durations);
     dialog.showModal();
   });
   get('.dialog-close').append(icon('close'));

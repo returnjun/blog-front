@@ -27,6 +27,11 @@
   <link rel="stylesheet" href="/ambient-rail.css">
   <link rel="stylesheet" href="/ambient-seasons.css">
   <link rel="stylesheet" href="/ambient-sky.css">
+  <link rel="stylesheet" href="/studio-account.css">
+  <link rel="stylesheet" href="/postal-select.css">
+  <link rel="stylesheet" href="/postal-calendar.css">
+  <link rel="stylesheet" href="/postal-controls.css">
+  <link rel="stylesheet" href="/studio-dialogs.css">
   <script type="module" src="/ambient-sky.js"></script>
   <script type="module" src="/studio.js"></script>
 </head>
@@ -37,7 +42,12 @@
     <div class="wrap topbar st-topbar">
       <a class="brand" href="/"><img src="/assets/mailbox.svg" width="41" height="48" alt=""><span><strong>春日部邮局</strong><small>KASUKABE POST</small></span></a>
       <season-switch></season-switch>
-      <div class="st-top-actions"><a href="/" class="st-front-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#home"/></svg>回到博客</a><span id="identity" hidden></span><button id="signout" class="st-btn" hidden>退出登录</button></div>
+      <div class="st-top-actions">
+        <a href="/" class="st-front-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#home"/></svg>回到博客</a>
+        <span id="identity" hidden></span>
+        <button type="button" id="change-password" class="st-btn" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"/></svg>修改密码</button>
+        <button type="button" id="signout" class="st-btn" hidden>退出登录</button>
+      </div>
     </div>
   </header>
   <div id="session-check" class="wrap st-check" role="status">正在检查登录状态…</div>
@@ -48,8 +58,21 @@
         <div class="st-login-heading"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pen"/></svg><h1 id="signin-title">站主写作台</h1></div>
         <p class="st-intro">登录春日部邮局，继续写你的下一封信。</p>
         <form id="sign-in-form">
-          <label class="st-field">站主账号<input name="username" autocomplete="username" maxlength="50" required></label>
-          <label class="st-field">密码<input type="password" name="password" autocomplete="current-password" required></label>
+          <label class="st-field">站主账号
+            <span class="st-login-input">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#user"/></svg>
+              <input name="username" autocomplete="username" maxlength="50" required>
+            </span>
+          </label>
+          <div class="st-field"><div class="st-label-line">
+            <label for="signin-password">密码</label>
+            <button type="button" id="forgot-password" class="st-account-link" aria-haspopup="dialog">忘记密码？</button>
+          </div>
+            <div class="st-login-input st-secret">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"/></svg>
+              <input id="signin-password" type="password" name="password" autocomplete="current-password" required>
+            </div>
+          </div>
           <p id="auth-feedback" role="status" class="st-error"></p>
           <button type="submit" class="st-btn st-primary">登录写作台</button>
         </form>
@@ -60,6 +83,86 @@
       <section id="studio-screen" tabindex="-1" aria-label="管理工作区"></section>
     </div>
   </main>
+  <dialog id="password-dialog" class="st-account-dialog" aria-labelledby="password-title" aria-describedby="password-note">
+    <div class="dialog-head">
+      <h2 id="password-title"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"/></svg>修改密码</h2>
+      <button type="button" class="dialog-close" aria-label="关闭修改密码"><svg class="icon" aria-hidden="true"><use href="/icons.svg#close"/></svg></button>
+    </div>
+    <p id="password-note" class="st-account-note">修改后，所有设备的写作台都需用新密码重新登录。</p>
+    <div class="st-recovery-entry">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#mail"/></svg>
+      <div><strong>找回邮箱</strong><small id="recovery-email-summary" role="status"></small></div>
+      <button type="button" id="manage-recovery-email" class="st-btn" aria-haspopup="dialog">管理邮箱</button>
+    </div>
+    <form id="password-form" class="st-account-form" method="dialog" novalidate>
+      <input type="text" name="accountName" autocomplete="username" hidden readonly>
+      <div class="st-field"><label for="password-current">当前密码</label>
+        <div class="st-secret"><input id="password-current" type="password" name="currentPassword" autocomplete="current-password" required autofocus></div>
+      </div>
+      <div class="st-field"><label for="password-new">新密码</label>
+        <div class="st-secret"><input id="password-new" type="password" name="newPassword" autocomplete="new-password" aria-describedby="password-rule" required></div>
+        <small id="password-rule">至少 12 个字符，最多 72 字节，需与当前密码不同。</small>
+      </div>
+      <div class="st-field"><label for="password-confirm">确认新密码</label>
+        <div class="st-secret"><input id="password-confirm" type="password" name="confirmation" autocomplete="new-password" required></div>
+      </div>
+      <p class="st-error st-account-error" role="alert" id="password-error"></p>
+      <div class="st-actions">
+        <button type="button" class="st-btn">取消</button>
+        <button type="submit" class="st-btn st-primary">确认修改</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="recovery-dialog" class="st-account-dialog" aria-labelledby="recovery-title" aria-describedby="recovery-note">
+    <div class="dialog-head">
+      <h2 id="recovery-title"><svg class="icon" aria-hidden="true"><use href="/icons.svg#mail"/></svg><span>找回密码</span></h2>
+      <button type="button" class="dialog-close" aria-label="关闭窗口"><svg class="icon" aria-hidden="true"><use href="/icons.svg#close"/></svg></button>
+    </div>
+    <ol class="st-recovery-steps" aria-label="验证步骤">
+      <li>核对信息</li>
+      <li>邮箱验证</li>
+    </ol>
+    <p id="recovery-note" class="st-account-note" role="status"></p>
+    <form id="recovery-form" class="st-account-form" method="dialog" novalidate>
+      <fieldset id="recovery-request">
+        <label class="st-field" id="recovery-account-field">写作台账号
+          <input id="recovery-account" name="recoveryAccount" maxlength="50" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+        </label>
+        <div class="st-field"><div class="st-label-line">
+          <label id="recovery-email-label" for="recovery-email">已绑定的找回邮箱</label>
+          <button type="button" id="recovery-existing" class="st-account-link">已有验证码</button>
+        </div>
+          <input id="recovery-email" name="recoveryEmail" type="email" autocomplete="email" maxlength="254" autocapitalize="off" spellcheck="false" placeholder="name@example.com" required>
+        </div>
+        <div class="st-field" id="recovery-current-field"><label for="recovery-current">当前写作台密码</label>
+          <div class="st-secret"><input id="recovery-current" name="bindPassword" type="password" autocomplete="current-password" required></div>
+        </div>
+      </fieldset>
+      <fieldset id="recovery-verify" hidden disabled>
+        <div class="st-field">
+          <div class="st-label-line">
+            <label for="recovery-code">邮箱验证码</label>
+            <button type="button" id="recovery-resend" class="st-account-link">重新发送</button>
+          </div>
+          <input id="recovery-code" name="code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"
+            aria-describedby="recovery-code-hint" placeholder="6 位数字" required>
+          <small id="recovery-code-hint">验证码 15 分钟内有效，输错 5 次后失效。请使用最新邮件中的验证码，也可查看垃圾邮件。</small>
+        </div>
+        <div class="st-field" id="recovery-new-field"><label for="recovery-new">新密码</label>
+          <div class="st-secret"><input id="recovery-new" name="resetPassword" type="password" autocomplete="new-password" aria-describedby="recovery-password-rule" required></div>
+          <small id="recovery-password-rule">至少 12 个字符，最多 72 字节，需与原密码不同。</small>
+        </div>
+        <div class="st-field" id="recovery-confirm-field"><label for="recovery-confirm">确认新密码</label>
+          <div class="st-secret"><input id="recovery-confirm" name="resetConfirmation" type="password" autocomplete="new-password" required></div>
+        </div>
+      </fieldset>
+      <p class="st-error st-account-error" role="alert" id="recovery-error"></p>
+      <div class="st-actions">
+        <button type="button" id="recovery-back" class="st-btn">取消</button>
+        <button type="submit" id="recovery-submit" class="st-btn st-primary">发送验证码</button>
+      </div>
+    </form>
+  </dialog>
   <div class="st-global-notice" role="status" id="studio-notice"></div>
   <noscript><p>请开启 JavaScript 以登录和编辑内容。</p></noscript>
 </body>

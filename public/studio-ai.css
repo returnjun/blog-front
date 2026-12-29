@@ -116,13 +116,11 @@
 .ai-history-empty { margin: 10px 5px 3px; color: var(--quiet); font-size: 13px; }
 .ai-delete-dialog {
   width: min(414px, calc(100% - 32px)); max-height: calc(100dvh - 40px); padding: 25px;
-  border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--paper); box-shadow: 0 16px 54px #172e4530;
 }
-.ai-delete-dialog::backdrop { background: color-mix(in srgb, var(--ink) 32%, transparent); }
 .studio .ai-delete-dialog h2 { display: flex; align-items: center; gap: 10px; font-size: 21px; }
 .ai-delete-dialog h2 .ai-icon { box-sizing: content-box; padding: 9px; border-radius: 10px; background: color-mix(in srgb, var(--red) 10%, var(--paper)); color: var(--red); }
 .ai-delete-dialog p { font-size: 14px; line-height: 1.75; color: var(--quiet); margin: 12px 0 0; overflow-wrap: anywhere; }
-.ai-delete-dialog .ai-delete-name { background: var(--st-soft); border-radius: 7px; padding: 9px; font-weight: 650; color: var(--ink); }
+.ai-delete-dialog .ai-delete-name { background: var(--st-soft); border: 1px dashed var(--st-mark); border-radius: 9px; padding: 12px; font-weight: 650; color: var(--ink); }
 .ai-delete-dialog .st-error { color: var(--red); }
 .ai-delete-dialog .st-error:empty { display: none; }
 .ai-delete-actions { margin-top: 20px; padding-top: 17px; border-top: 1px dashed var(--line); display: flex; justify-content: flex-end; gap: 10px; }
@@ -159,34 +157,42 @@
   overflow: hidden;
 }
 .ai-gateway[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.ai-gateway::backdrop { background: color-mix(in srgb, var(--ink) 32%, transparent); }
 .ai-gateway .dialog-head {
   padding: 20px var(--pad) 12px;
-  background: repeating-linear-gradient(-52deg, var(--red) 0 10px, transparent 10px 20px, var(--st-mark) 20px 30px, transparent 30px 40px) center top / calc(100% - 24px) 4px no-repeat;
 }
 .studio .ai-gateway h2 { display: flex; align-items: center; gap: 10px; font-size: 21px; }
 .ai-gateway h2 .ai-icon { color: var(--green); background: var(--st-tint); width: 34px; height: 34px; padding: 7px; border-radius: 9px; }
 .ai-gateway-fields {
   display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px;
-  min-width: 0; margin: 0; border: none; padding: 5px var(--pad) 16px; overflow: auto;
+  min-width: 0; min-height: 0; margin: 0; border: none; padding: 5px var(--pad) 16px; overflow: auto;
   scrollbar-width: thin; overscroll-behavior: contain; scroll-padding: 8px;
 }
+.ai-gateway-group { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 12px; }
+.ai-gateway-group h3 {
+  display: flex; align-items: center; gap: 10px; margin: 0; color: var(--green); font-size: 15px;
+}
+.ai-gateway-group h3::after { content: ""; flex: 1; border-top: 1px dashed var(--st-mark); }
 .ai-gateway-row, .ai-gateway-target, .ai-gateway-catalogue {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px;
 }
-.ai-gateway-target { grid-template-columns: 145px minmax(0, 1fr); }
+.ai-gateway-target { grid-template-columns: 158px minmax(0, 1fr); }
 .ai-gateway-row .st-btn { min-height: 42px; }
 .ai-gateway-check { display: flex; align-items: center; gap: 7px; color: var(--green); font-size: 14px; font-weight: 650; cursor: pointer; }
-.ai-gateway-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
+.ai-gateway-check input:not(.postal-switch) { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
 .ai-gateway-row .ai-gateway-check { min-height: 42px; }
 .ai-gateway small { display: block; margin-top: 5px; font-weight: 400; font-size: 13px; line-height: 1.55; color: var(--quiet); }
-.ai-gateway-catalogue { align-items: center; gap: 7px; font-size: 14px; }
+.ai-gateway-catalogue { align-items: center; gap: 9px; font-size: 14px; padding: 12px; background: var(--st-soft); border: 1px solid var(--st-soft-line); border-radius: 12px; }
 .ai-gateway-catalogue small { margin: 0; }
 .studio .ai-gateway-catalogue select { grid-column: 1 / -1; padding: 4px; scrollbar-width: thin; }
 .ai-gateway-catalogue option { padding: 5px 8px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; }
 .ai-gateway-catalogue option:hover { background-color: var(--st-soft); color: var(--green); }
-.ai-gateway-rule { padding: 11px 14px; background: var(--st-soft); border-radius: 8px; }
-.ai-gateway-rule small { margin-left: 23px; }
+.ai-gateway-rule { padding: 11px 14px; background: var(--st-soft); border: 1px solid var(--st-soft-line); border-radius: 11px; }
+.ai-gateway-rule:has(input:checked) { background: linear-gradient(105deg, var(--st-tint), var(--st-soft)); }
+.ai-gateway-rule small { margin-left: 43px; }
+.ai-gateway .ai-gateway-warning {
+  padding: 7px 10px; color: var(--red); border-left: 3px solid currentColor; border-radius: 3px 7px 7px 3px;
+  background: color-mix(in srgb, var(--red) 7%, var(--paper));
+}
 .ai-gateway-bottom { margin-inline: var(--pad); padding: 12px 0 19px; border-top: 1px dashed var(--line); }
 .ai-gateway-status { font-size: 13px; line-height: 1.55; color: var(--quiet); margin: 0; overflow-wrap: anywhere; }
 .ai-gateway-status[data-state=error] { color: var(--red); }
@@ -312,7 +318,7 @@
 .ai-drop-prompt span { font-size: 13px; color: var(--quiet); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ai-sidebar, .ai-model-dialog, .ai-delete-dialog[open], .ai-gateway[open] { animation: ai-paper-in .17s ease-out; }
+  .ai-sidebar, .ai-model-dialog { animation: ai-paper-in .17s ease-out; }
   .ai-welcome .stamp-art { animation: ai-stamp-in .32s ease-out; transition: transform .2s; }
   .ai-welcome:hover .stamp-art { transform: rotate(2deg) translateY(-2px); }
   .ai-composer, .ai-layout button, .ai-delete-current { transition: transform .16s, box-shadow .18s, background-color .16s, border-color .16s, color .16s; }

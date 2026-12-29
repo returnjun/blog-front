@@ -51,7 +51,7 @@ function symbol(name) {
 
 // 仅明确点击主按钮才授权。取消、Esc、返回及页面销毁都不会提交。
 export function ask({ title, message, confirmLabel, cancelLabel = '取消', content,
-  tone = 'primary', icon = 'stamp', signal }) {
+  tone = 'primary', icon = 'stamp', signal, canConfirm }) {
   if (signal?.aborted || document.querySelector('.sf-dialog[open]')) return Promise.resolve(false);
   dismissNotice?.();
   const dialog = element('dialog', 'sf-dialog');
@@ -77,6 +77,11 @@ export function ask({ title, message, confirmLabel, cancelLabel = '取消', cont
   const footer = element('div', 'sf-actions');
   const cancel = element('button', 'st-btn sf-cancel', cancelLabel);
   const confirm = element('button', 'st-btn st-primary sf-confirm', confirmLabel);
+  if (canConfirm) {
+    const refresh = () => { confirm.disabled = !canConfirm(); };
+    body.addEventListener('input', refresh);
+    refresh();
+  }
   cancel.autofocus = true;
   for (const button of [close, cancel, confirm]) button.type = 'button';
   footer.append(cancel, confirm);

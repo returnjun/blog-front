@@ -24,6 +24,7 @@
 .mg-panel h3 { font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
 .mg-field { display: grid; gap: 6px; min-width: 0; }
 .mg-label { font-weight: 700; }
+.mg-field .mg-label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .mg-field :is(input,textarea,select) { min-width: 0; width: 100%; }
 .mg-field textarea { resize: vertical; }
 .mg-hint, .mg-meta, .mg-empty, .mg-pager span { color: var(--quiet); font-size: .83rem; line-height: 1.6; }
@@ -38,13 +39,51 @@
 .mg-media-row:last-child, .mg-setting:last-child { padding-bottom: 0; }
 .mg-item { min-width: 0; }
 .mg-item .mg-meta { margin-top: 3px; }
-.mg-upload, .mg-setting { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 20px; }
-.mg-upload > button, .mg-setting > button { align-self: start; margin-top: 25px; }
-.mg-field input[type=file] { padding: 6px; }
-.mg-field input[type=file]::file-selector-button {
-  border: 1px solid var(--st-control-line); color: var(--green); border-radius: 6px; background: var(--st-tint);
-  padding: 5px 9px; margin-right: 8px; cursor: pointer;
+.mg-setting-summary { padding-bottom: 13px; gap: 8px; }
+.mg-setting-summary h2 { margin: 0; }
+.mg-pending { padding: 4px 9px; border-radius: 7px; font-size: 13px; background: var(--st-soft); color: var(--green); }
+.mg-setting {
+  display: grid; grid-template-columns: 150px minmax(0, 1fr) 118px;
+  align-items: start; gap: 6px 14px;
 }
+.mg-setting-label { display: flex; align-items: center; gap: 10px; min-height: 42px; font-size: 14px; }
+.mg-setting-label .cat-icon {
+  color: var(--green); width: 30px; height: 30px;
+  padding: 6px; border-radius: 8px; background: var(--st-soft);
+}
+.mg-setting .mg-hint { grid-column: 2; }
+.mg-setting .mg-actions { min-height: 42px; justify-content: flex-end; gap: 6px; }
+.mg-setting .mg-actions:has([aria-busy=true]) .mg-restore { display: none; }
+.mg-actions .mg-restore { background: transparent; border-color: transparent; padding-inline: 6px; }
+.mg-actions .mg-restore:hover { background: var(--st-tint); }
+.mg-setting:has(.st-primary) .cat-icon { background: var(--green); color: var(--paper); }
+.mg-setting:has(.st-primary) .mg-label { color: var(--green); }
+
+.mg-file-zone {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; position: relative;
+  align-items: center; gap: 15px; padding: clamp(17px, 3vw, 29px);
+  border: 1px dashed var(--st-mark); border-radius: 12px;
+  background: radial-gradient(var(--st-soft-line) .75px, transparent .9px) center / 10px 10px, var(--st-soft);
+}
+.mg-file-zone .cat-icon {
+  width: 48px; height: 52px; padding: 11px; color: var(--green); background: var(--paper);
+  outline: 1px dashed var(--st-mark); outline-offset: -4px; border-radius: 6px; transform: rotate(-4deg);
+}
+.mg-file-zone input[type=file] {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
+}
+.mg-file-zone:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 3px; }
+.mg-file-zone:has(input:enabled:hover), .mg-file-zone.mg-dragging { background: var(--st-tint); border-color: var(--green); }
+.mg-file-copy { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.mg-file-name { font-size: 16px; line-height: 1.4; }
+.mg-file-status, .mg-privacy { font-size: 13px; color: var(--quiet); }
+.mg-file-zone[data-oversize], .mg-file-zone[data-oversize] .mg-file-status { border-color: var(--red); color: var(--red); }
+.mg-file-zone .mg-label {
+  font-size: 14px; color: var(--green); border: 1px solid var(--st-control-line);
+  border-radius: 8px; padding: 7px 12px; background: var(--paper);
+}
+.mg-upload .mg-actions { margin-top: 14px; justify-content: flex-end; }
+.mg-privacy { display: inline-flex; align-items: center; margin-right: auto; gap: 6px; }
 .mg-media-row { display: grid; grid-template-columns: 50px minmax(0,1fr); align-items: center; gap: 8px 13px; }
 .mg-media-row .mg-actions { grid-column: 2; }
 .mg-thumb { position: relative; overflow: hidden; display: grid; place-items: center; width: 50px; height: 50px; border: 1px solid var(--st-soft-line); border-radius: 8px; background: var(--st-soft); color: var(--quiet); font: bold .67rem Georgia,serif; }
@@ -91,10 +130,47 @@
 .mg-friend-form .mg-actions { justify-content: flex-end; border-top: 1px dashed var(--line); padding-top: 18px; }
 .mg-friend-show { display: flex; align-items: center; gap: 8px; cursor: pointer; justify-self: start; }
 .mg-friend-show input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); }
+.mg-friend-preview {
+  grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px; align-items: center; padding: 16px 14px 13px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--st-airmail) top / 100% 4px no-repeat,
+    color-mix(in srgb, var(--tint) 36%, var(--paper));
+}
+.mg-initial {
+  display: grid; place-items: center; width: 38px; height: 42px; font-size: 18px; font-weight: 800;
+  background: var(--tint); color: var(--green); border-radius: 4px; outline: 1px dashed var(--line); outline-offset: -4px;
+}
+.mg-friend-copy { display: grid; gap: 2px; font-size: 13px; color: var(--quiet); overflow-wrap: anywhere; }
+.mg-friend-copy strong { font-size: 16px; color: var(--ink); }
+.mg-friend-copy > * { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 @media (max-width: 650px) {
   .mg-media-row .mg-actions { grid-column: 1/-1; }
-  .mg-upload, .mg-setting { grid-template-columns: 1fr; gap: 10px; }
-  .mg-upload > button, .mg-setting > button { justify-self: start; margin-top: 0; }
+  .mg-setting { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding-block: 11px 16px; }
+  .mg-setting .mg-actions { grid-area: 1 / 2; }
+  .mg-setting > :is(input, textarea, select, .mg-hint) { grid-column: 1 / -1; }
+  .mg-setting-label { gap: 6px; }
+  .mg-setting-label .cat-icon { width: 25px; height: 25px; padding: 5px; }
+  .mg-view :is(input,textarea,select) { font-size: 16px; }
+  .mg-setting .st-btn { padding-inline: 9px; }
+  .mg-file-zone { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .mg-file-zone .mg-label { display: none; }
+  .mg-file-zone[data-selected] .mg-label {
+    display: block; grid-column: 2; justify-self: start;
+    background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px;
+  }
+  .mg-file-zone .cat-icon { width: 40px; height: 44px; padding: 9px; }
+  .mg-privacy { width: 100%; }
+  .mg-upload .st-btn { flex: 1; min-height: 42px; }
   .mg-friend-row, .mg-friend-form { grid-template-columns: minmax(0, 1fr); }
   .mg-friend-form .mg-actions .st-btn, .mg-friend-row .st-btn { flex: 1; padding-inline: 6px; }
+  .mg-friend-show { min-height: 36px; }
+  .mg-friend-preview { grid-template-columns: auto minmax(0, 1fr); row-gap: 3px; }
+  .mg-friend-preview .mg-meta { grid-column: 2; }
+}
+@media (max-width: 360px) {
+  .mg-setting-label .cat-icon { display: none; }
+  .mg-setting .st-btn { padding-inline: 6px; }
+  .mg-upload .st-btn { padding-inline: 7px; }
+  .mg-file-zone { padding-inline: 9px; }
 }

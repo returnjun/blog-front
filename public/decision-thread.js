@@ -1,6 +1,7 @@
 import { icon, link, node } from './catalog-elements.js';
 import { button, mark, notice, pages } from './decision-ui.js';
 import { showPhotos } from './decision-photos.js';
+import { removeAfterConfirm } from './reader-removal.js';
 
 const threadSize = 8;
 
@@ -20,15 +21,13 @@ function byline(item, format) {
   return meta;
 }
 
-function removeButton(item, action, isDecision) {
-  const title = item.author.mine ? '撤回' : '移除';
-  const type = isDecision ? '这条决定' : '这条留言';
-  const control = button(title, async () => {
-    if (!window.confirm('确定' + title + type + '吗？' + (isDecision ? '相关留言也将不再显示。' : ''))) return;
-    control.disabled = true;
-    try { await action(); } finally { control.disabled = false; }
-  }, 'dc-text dc-remove');
-  control.setAttribute('aria-label', title + type);
+function removeButton(item, kind, signal, action) {
+  const label = item.author.mine ? '撤回' : '移除';
+  const control = button(label, () => removeAfterConfirm(control, {
+    label, kind, text: kind === '决定' ? item.title : item.body, signal
+  }, action), 'dc-text dc-remove');
+  control.setAttribute('aria-label', label + '这条' + kind);
+  control.setAttribute('aria-haspopup', 'dialog');
   return control;
 }
 
@@ -51,12 +50,12 @@ export function entryCard(item, ctx) {
   open.setAttribute('aria-expanded', 'false');
   const updateCount = count => open.replaceChildren(icon('chat'), '留言 ' + count);
   updateCount(item.commentCount);
-  if (item.author.removable) head.append(removeButton(item, async () => {
+  if (item.author.removable) head.append(removeButton(item, '决定', signal, async () => {
     try {
       await request('/' + item.id, 'DELETE');
       if (!signal.aborted) go({ page: Math.min(page, Math.max(1, Math.ceil((total - 1) / size))) });
-    } catch (error) { status.textContent = error.message; }
-  }, true));
+    } catch (error) { if (!signal.aborted) status.textContent = error.message; }
+  }));
   card.append(head, title);
   if (item.detail) card.append(node('p', 'dc-detail', item.detail));
   showPhotos(card, item);
@@ -82,12 +81,12 @@ export function entryCard(item, ctx) {
       for (const comment of result.items) {
         const row = node('article', 'dc-message');
         const info = byline(comment, format);
-        if (comment.author.removable) info.append(removeButton(comment, async () => {
+        if (comment.author.removable) info.append(removeButton(comment, '留言', signal, async () => {
           try {
             await request(endpoint + '/' + comment.id, 'DELETE');
             if (!signal.aborted) await loadComments(number);
-          } catch (error) { note.textContent = error.message; }
-        }, false));
+          } catch (error) { if (!signal.aborted) note.textContent = error.message; }
+        }));
         row.append(info, node('p', 'dc-detail', comment.body));
         list.append(row);
       }

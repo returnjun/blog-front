@@ -15,10 +15,6 @@ body:has(.reading-dock) {
   box-shadow: 0 -2px 8px color-mix(in srgb, var(--ink) 5%, transparent);
 }
 .reading-dock .footer-frame {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
   padding-inline-end: var(--reading-radio-space, 0px);
 }
 .reading-dock-strip {
@@ -29,33 +25,6 @@ body:has(.reading-dock) {
   min-height: max(44px, 2.75rem);
   min-width: 0;
   color: var(--ink);
-}
-.reading-dock .footer-inner {
-  column-gap: clamp(10px, 1.3vw, 18px);
-  row-gap: 1px;
-  padding: 0 0 0 16px;
-  border-inline-start: 1px solid var(--line);
-  font-size: .75rem;
-}
-.reading-dock .footer-inner img { width: 16px; height: 20px; }
-.reading-dock .footer-inner a {
-  min-height: 30px;
-  font-weight: 650;
-  color: var(--green);
-}
-@media (max-width: 1020px) {
-  .reading-dock .footer-frame { display: block; padding-inline-end: 0; }
-  .reading-dock-strip { padding-inline-end: var(--reading-radio-space, 0px); }
-  .reading-dock .footer-inner {
-    padding: 0;
-    border: 0;
-    border-top: 1px dashed var(--line);
-    flex-wrap: wrap;
-  }
-}
-@media (max-width: 360px) {
-  .reading-dock .footer-inner { column-gap: 5px; font-size: .6875rem; }
-  .reading-dock .footer-inner > span, .reading-dock .footer-inner a { gap: 3px; }
 }
 .reading-dock-caption { font-size: .88rem; font-weight: 750; white-space: nowrap; }
 .reading-width { position: relative; }
@@ -101,7 +70,6 @@ body:has(.reading-dock) {
   width: 100%;
   height: 38px;
   margin: 0 0 5px;
-  accent-color: var(--green);
   cursor: ew-resize;
 }
 .reading-width-presets {
@@ -127,8 +95,10 @@ body:has(.reading-dock) {
   border-top: 1px dashed var(--line);
   cursor: pointer;
 }
-.reading-width-position input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
 @media (max-width: 480px) {
+  .reading-dock .footer-frame { position: relative; }
+  .reading-width { position: static; }
+  .reading-width-panel { width: min(300px, 100%); }
   .reading-dock-strip { grid-template-columns: auto 4ch minmax(0, 1fr) auto; gap: 6px; }
   .reading-dock-caption { display: none; }
   .reading-width .reading-width-trigger { min-height: 38px; padding-inline: 7px; }

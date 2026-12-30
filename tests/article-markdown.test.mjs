@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import MarkdownIt from '../public/vendor/markdown-it/markdown-it.mjs';
-import { formatMediaMarkdown, renderArticleMarkdown, safeMediaInsertion, splitMediaMarkdown } from '../public/article-markdown.js';
+import { firstLocalImage, formatMediaMarkdown, renderArticleMarkdown, safeMediaInsertion, splitMediaMarkdown } from '../public/article-markdown.js';
 
 const commonMark = new MarkdownIt({ html: false, linkify: false, typographer: false });
+
+test('作品预览只选正文第一张真正显示的本地图片，保留链接内图片的说明', () => {
+  const text = [
+    '`![示例](/media/11)`', '~~~md\n![代码](/media/12)\n~~~', '[视频](/media/13#video)',
+    '[链接](/media/14)', '![外链](https://example.com/media/15)', '![其他资源](/media/16?preview=true)'
+  ].join('\n\n');
+  assert.equal(firstLocalImage(text), null);
+  const source = text + '\n\n[![首页**记录**](/media/31)](/media/31)\n\n![趋势](/media/32)';
+  assert.deepEqual(firstLocalImage(source), { src: '/media/31', alt: '首页记录' });
+  const image = formatMediaMarkdown({ kind: 'image', src: '/media/28', alt: '阅读器' });
+  assert.deepEqual(firstLocalImage(image), { src: '/media/28', alt: '阅读器' });
+});
 
 test('图注、描述和换行经过编辑器、Markdown 和访客页后仍对应同一张图', () => {
   const alt = '图 [甲] 的 *原字* &amp; "引号" <符号>';

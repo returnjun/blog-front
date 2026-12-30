@@ -18,8 +18,6 @@
 .pocket-tools strong { display: block; color: var(--ink); font-size: clamp(16px, 1.45vw, 23px); line-height: 1.4; }
 .pocket-tools small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.55; color: var(--green); }
 .pocket-tools .icon { color: var(--green); margin-left: auto; width: 16px; }
-.cat-page .pocket-tools { margin-block: 20px 28px; }
-.cat-page .pocket-tools a { padding-block: 22px; }
 .cat-page a.pocket-date { color: var(--red); border: 1px dashed currentColor; }
 @media (prefers-reduced-motion: no-preference) {
   .pocket-tools img { transition: transform .2s ease; }
@@ -52,11 +50,6 @@
 @media (max-width: 360px) {
   .home-pocket .pocket-tools small { display: none; }
   .home-pocket .pocket-tools strong { font-size: 14px; }
-}
-@media (max-width: 620px) {
-  .cat-page .pocket-tools { grid-template-columns: 1fr; }
-  .cat-page .pocket-tools a { padding-block: 14px; }
-  .cat-page .pocket-tools img { width: 90px; }
 }
 @media (max-width: 350px) {
   .pocket-tools .icon { display: none; }

@@ -95,15 +95,16 @@ export function actionUrl(raw, localAllowed = false) {
   } catch { return null; }
 }
 
-export function media(item, className) {
+export function media(item, className, fallback) {
   const id = item.coverMediaId || item.iconMediaId;
-  if (!/^\d+$/.test(String(id))) return null;
+  const uploaded = /^\d+$/.test(String(id));
+  if (!uploaded && !fallback?.src) return null;
   const img = node('img', className);
   if (item.articleType === 'TECH') img.classList.add('tech-cover');
-  img.alt = articleMetadata(item).coverAlt;
+  img.alt = uploaded ? articleMetadata(item).coverAlt : fallback.alt;
   img.loading = 'lazy';
-  img.src = '/media/' + id;
   img.addEventListener('error', () => img.remove(), { once: true });
+  img.src = uploaded ? '/media/' + id : fallback.src;
   return img;
 }
 

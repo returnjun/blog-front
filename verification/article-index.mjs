@@ -17,8 +17,8 @@ try {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
   await cdp.send('Network.setBlockedURLs', { urls: ['*/api/v1/analytics/visit', '*/api/v1/analytics/heartbeat'] });
-  const rows = page.locator('.article-index .article-row');
-  const index = page.locator('.article-index');
+  const index = page.locator('.cat-index[data-section=articles]');
+  const rows = index.locator('.cat-card');
   const types = index.getByRole('navigation', { name: '文章类型' });
   const pageSize = (await (await page.request.get('/api/v1/settings')).json()).data.page_size || 20;
   const snap = async name => {
@@ -127,7 +127,10 @@ try {
   await read(() => index.getByText('返回第一页').click());
   for (const section of ['projects', 'tools']) {
     await page.goto('/' + section);
-    await page.locator('.cat-grid,.cat-status,#pocket').first().waitFor();
+    const other = page.locator('.cat-index[data-section=' + section + ']');
+    await other.locator('.cat-index-title').waitFor();
+    await other.locator('.cat-loading').waitFor({ state: 'detached' });
+    await other.locator('.cat-card,.cat-status').first().waitFor();
     assert.equal(await index.count(), 0);
   }
   assert.deepEqual(report.errors, []);

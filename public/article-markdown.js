@@ -96,6 +96,23 @@ export function renderArticleMarkdown(source, withMedia = true, imageContext = '
   return markdown.render(source, { articleMedia: withMedia, imageContext });
 }
 
+// 作品预览只采用正文真正展示的本站图片，包含包在链接里的截图。
+export function firstLocalImage(source) {
+  if (!source?.includes('/media/')) return null;
+  for (const token of markdown.parse(source, { articleMedia: false })) {
+    if (token.type !== 'inline') continue;
+    for (const child of token.children) {
+      if (child.type !== 'image') continue;
+      const src = child.attrGet('src').replace(/#image$/, '');
+      if (localPath.test(src)) {
+        const alt = markdown.renderer.renderInlineAsText(child.children, markdown.options, {});
+        return { src, alt };
+      }
+    }
+  }
+  return null;
+}
+
 function sourceLineStarts(source) {
   const lineStarts = [0];
   for (const newline of source.matchAll(/\r\n?|\n/g)) lineStarts.push(newline.index + newline[0].length);

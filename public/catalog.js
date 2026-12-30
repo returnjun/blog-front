@@ -3,8 +3,9 @@ import { applyPageHead, articlePath } from './seo-meta.js';
 import { siteDateFormatter } from './dates.js';
 import {
   sections, articleTypes, stages, node, icon, link, pageUrl, articleSeries, seriesChoices, crumb,
-  itemTitle, media, itemMeta, tags, formatFor
+  itemTitle, media, itemMeta, tags
 } from './catalog-elements.js';
+import { pocketTools, resourcePictures } from './pocket.js';
 import { trackPublicPage } from './analytics.js';
 import { mountReadingTools } from './article-reading-tools.js';
 
@@ -15,30 +16,22 @@ function stamp(mark) {
   return box;
 }
 
-function banner(section) {
-  const { title, mark } = sections[section];
-  const header = node('header', 'cat-banner');
-  const heading = node('div');
-  heading.append(crumb(title), node('h1', '', title));
-  header.append(heading, stamp(mark));
-  return header;
-}
-
-function articleHeading(types, settings) {
-  const header = node('header', 'article-index-head');
-  const title = node('div', 'article-index-title');
+function indexHeading(section, settings) {
+  const header = node('header', 'cat-index-head');
+  const title = node('div', 'cat-index-title');
   const count = node('span', 'cat-count');
   count.setAttribute('role', 'status');
-  const heading = node('h1', '', sections.articles.title);
-  if (settings?.site_description) heading.title = settings.site_description;
-  const letter = node('span', 'article-index-mail');
-  letter.append(icon('mail'));
-  title.append(letter, heading, count);
-  header.append(title, types);
+  const heading = node('h1', '', sections[section].title);
+  const article = section === 'articles';
+  if (article && settings?.site_description) heading.title = settings.site_description;
+  const mark = node('span', 'cat-index-mark');
+  mark.append(icon(article ? 'mail' : sections[section].mark));
+  title.append(mark, heading, count);
+  header.append(title);
   return header;
 }
 
-function articleDateFormat(settings) {
+function indexDateFormat(settings) {
   const format = siteDateFormatter('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }, settings?.site_timezone);
   return { format: date => format.format(date).replaceAll('/', '.') };
 }
@@ -66,6 +59,8 @@ async function mountSeries(form, params, signal, navigate) {
 }
 
 function filters(section, params, navigate, signal, settings) {
+  const header = indexHeading(section, settings);
+  if (section === 'tools') return header;
   const box = node('section', 'cat-filters');
   box.setAttribute('aria-label', '筛选' + sections[section].name);
   const article = section === 'articles';
@@ -124,14 +119,11 @@ function filters(section, params, navigate, signal, settings) {
   if (sections[section].fields.some(field => params.get(field))) {
     form.append(link('清除筛选', '/' + section, 'cat-reset'));
   }
-  if (article) {
-    const tools = node('div', 'article-index-tools');
-    tools.append(form);
-    box.append(articleHeading(choicesNav, settings), tools);
-    mountSeries(form, params, signal, navigate);
-  } else {
-    box.append(choicesNav, form);
-  }
+  const tools = node('div', 'cat-index-tools');
+  header.append(choicesNav);
+  tools.append(form);
+  box.append(header, tools);
+  if (article) mountSeries(form, params, signal, navigate);
   return box;
 }
 
@@ -142,30 +134,40 @@ function retryButton(navigate) {
   return retry;
 }
 
-function itemCard(item, section, dateFormat) {
-  const article = section === 'articles';
-  const card = node('article', article ? 'cat-card article-row' : 'cat-card cat-tile');
-  const path = (section === 'tools' ? '/catalog/tools/' : '/' + section + '/') + encodeURIComponent(item.slug);
-  const thumbnail = media(item, 'cat-thumb');
+function itemCard(item, section, dateFormat, { builtin = false, preview } = {}) {
+  const card = node('article', 'cat-card');
+  const path = builtin ? item.path :
+    (section === 'tools' ? '/catalog/tools/' : '/' + section + '/') + encodeURIComponent(item.slug);
   const copy = node('div', 'cat-card-copy');
-  const meta = itemMeta(item, dateFormat, { shortSeries: article });
+  const meta = itemMeta(item, dateFormat, { shortSeries: true });
+  if (section === 'projects') {
+    const stack = tags(item, section);
+    if (stack.childElementCount) meta.append(stack);
+  }
+  if (section === 'tools') {
+    const label = builtin ? '在线工具' : item.entryUrl?.startsWith('/articles/') ? '站内资料' : '实用工具';
+    meta.append(node('span', 'cat-type', label));
+  }
   if (meta.childElementCount) copy.append(meta);
   const h2 = node('h2');
-  h2.append(link(itemTitle(item), path, 'cat-title-link'));
-  copy.append(h2);
-  if (item.summary) copy.append(node('p', 'cat-summary', item.summary));
-  if (article) {
-    card.append(copy);
-    if (thumbnail) card.append(thumbnail);
-    return card;
+  const title = link(itemTitle(item), path, 'cat-title-link');
+  // “作品名｜说明”在手机上按语义分行，桌面与详情保留原题。
+  if (section === 'projects') {
+    const parts = itemTitle(item).match(/^(.+?)｜(.+)$/u);
+    if (parts) title.replaceChildren(parts[1], node('span', 'cat-divider', '｜'), node('span', 'cat-subtitle', parts[2]));
   }
+  if (builtin) title.classList.add(item.className);
+  h2.append(title);
+  copy.append(h2);
+  const summary = item.summary || item.description;
+  if (summary) copy.append(node('p', 'cat-summary', summary));
+  card.append(copy);
+  if (section === 'tools') {
+    const src = builtin ? item.picture : resourcePictures.get(item.entryUrl);
+    if (src) preview = { src, alt: '' };
+  }
+  const thumbnail = media(item, 'cat-thumb', preview);
   if (thumbnail) card.append(thumbnail);
-  const itemTags = tags(item, section);
-  if (itemTags.childElementCount) copy.append(itemTags);
-  const arrow = node('span', 'cat-card-arrow');
-  arrow.setAttribute('aria-hidden', 'true');
-  arrow.append(icon('arrow'));
-  card.append(copy, arrow);
   return card;
 }
 
@@ -204,7 +206,14 @@ async function list(view, section, url, settings, signal, navigate) {
   args.set('page', page);
   args.set('size', size);
   const loading = view.querySelector('.cat-loading');
-  if (section !== 'tools') loading.before(filters(section, params, navigate, signal, settings));
+  const entries = node('div', 'cat-list');
+  const dateFormat = indexDateFormat(settings);
+  const builtins = section === 'tools' ? pocketTools : [];
+  // 内置工具只在首页出现，不占用接口分页名额。接口暂时不可用时仍可直接打开。
+  if (page === 1) {
+    for (const item of builtins) entries.append(itemCard(item, section, dateFormat, { builtin: true }));
+  }
+  loading.before(filters(section, params, navigate, signal, settings), entries);
   let result;
   try {
     result = await api('/' + section + '?' + args, { signal });
@@ -216,21 +225,21 @@ async function list(view, section, url, settings, signal, navigate) {
     return;
   }
   if (signal?.aborted) return;
-  loading.remove();
   const { items, total } = result;
-  const article = section === 'articles';
-  if (article) view.querySelector('.cat-count').textContent = '共 ' + total + ' 篇文章';
+  const needPreview = section === 'projects' && items.some(item => !item.coverMediaId && item.bodyMarkdown?.includes('/media/'));
+  const { firstLocalImage } = needPreview ? await import('./article-markdown.js').catch(() => ({})) : {};
+  if (signal.aborted) return;
+  loading.remove();
   const name = sections[section].name;
+  const unit = section === 'articles' ? '篇' : '项';
+  view.querySelector('.cat-count').textContent = '共 ' + (total + builtins.length) + ' ' + unit + name;
   const last = Math.max(1, Math.ceil(total / size));
   applyPageHead(settings, null, page > last ? 404 : 200);
   if (items.length) {
-    if (!article) {
-      view.append(node('p', 'cat-count', section === 'tools' ? '更多工具 · ' + total + ' 项' : '共 ' + total + ' 项' + name));
+    for (const item of items) {
+      const preview = !item.coverMediaId && firstLocalImage?.(item.bodyMarkdown);
+      entries.append(itemCard(item, section, dateFormat, { preview }));
     }
-    const entries = node('div', article ? 'article-list' : 'cat-grid');
-    const dateFormat = article ? articleDateFormat(settings) : formatFor(settings);
-    for (const item of items) entries.append(itemCard(item, section, dateFormat));
-    view.append(entries);
   } else if (page > last) {
     view.append(statusPanel('这一页没有内容', '', link('返回第一页', pageUrl(section, params), 'cat-button')));
   } else if (sections[section].fields.some(field => params.get(field))) {
@@ -336,9 +345,7 @@ export async function renderCatalog(root, { url, settings, signal, navigate }) {
   const label = about ? '关于我' : sections[section].title;
   const loading = node('p', 'cat-loading', '正在读取' + label + '…');
   loading.setAttribute('role', 'status');
-  if (!slug && section === 'articles') view.classList.add('article-index');
-  else if (!slug) view.append(banner(section));
-  if (!slug && section === 'tools') view.append(document.querySelector('#pocket-template').content.cloneNode(true));
+  if (!slug) view.classList.add('cat-index');
   view.append(loading);
   try {
     if (slug) await detail(root, view, section, decodeURIComponent(slug), about, settings, signal, navigate);

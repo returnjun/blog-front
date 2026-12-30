@@ -40,13 +40,21 @@ test('后端不可用时访客页返回可重试的 503，写作台仍可打开�
   assert.ok(address, banner);
   const studio = await readFile(new URL('../public/studio.html', import.meta.url), 'utf8');
   for (const route of ['/admin', '/admin/', '/admin/index.html', '/admin/articles/new',
-    '/admin/drafts', '/admin/drafts/?page=2', '/admin/articles?inTrash=true', '/admin/comments', '/admin/comments?page=2',
+    '/admin/drafts', '/admin/drafts/?page=2', '/admin/articles?inTrash=true', '/admin/series', '/admin/series?id=18',
+    '/admin/comments', '/admin/comments?page=2',
     '/admin/ai', '/admin/ai?conversation=18', '/admin/music', '/admin/friend-links', '/admin/friend-links/',
     '/admin/articles/18', '/admin/tools/2', '/admin/projects?page=2', '/admin/media', '/admin/settings']) {
     const response = await fetch(new URL(route, address));
     assert.equal(response.status, 200, route);
     assert.equal(response.headers.get('x-robots-tag'), 'noindex', route);
     assert.equal(await response.text(), studio, route);
+  }
+  for (const file of ['studio-content.css', 'studio-series.css', 'studio-series.js']) {
+    if (file.endsWith('.css')) assert.ok(studio.includes('href="/' + file + '"'), file);
+    const response = await fetch(new URL(file, address));
+    assert.equal(response.status, 200, file);
+    assert.equal(response.headers.get('cache-control'), 'no-cache', file);
+    assert.equal(await response.text(), await readFile(new URL('../public/' + file, import.meta.url), 'utf8'));
   }
   for (const route of ['/', '/decisions?date=2026-12-13', '/reader?next=/articles/example',
     '/tools', '/tools/focus/', '/tools/future-letter', '/catalog/tools/focus', '/articles?publishedDate=2026-12-20']) {

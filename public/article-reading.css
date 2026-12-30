@@ -141,6 +141,17 @@
   background: color-mix(in srgb, var(--cat-wash) 42%, var(--cat-paper));
 }
 .reading-letter .cat-tags a[href]:hover { background: var(--cat-wash); }
+.reading-series {
+  margin-top: 2em;
+  padding-top: 1.25em;
+  border-top: 1px dashed var(--cat-line);
+  font-size: .95rem;
+}
+.reading-series > div { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.reading-series > div a { display: inline-flex; align-items: center; gap: 5px; font-size: .85rem; }
+.reading-series ul { margin: .5em 0 0; padding-left: 1.25em; color: var(--cat-green); }
+.reading-series li a { display: block; padding-block: .4em; }
+.reading-series a:hover { text-decoration: underline; text-underline-offset: .22em; }
 .reading-letter > .cat-cover { display: block; margin: 0 auto 22px; }
 .reading-letter .cat-markdown {
   font-size: clamp(1rem, .96rem + .18vw, 1.1rem);

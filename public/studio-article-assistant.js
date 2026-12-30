@@ -75,7 +75,9 @@ export function historicalReviews({ api, signal, icon, notify, received }) {
     main.append(hint('正在核对当前版本…'));
     try {
       const proposal = await request(base + 'reviews/' + ticket.id);
-      if (active(token)) review(proposal);
+      const changedSeries = (proposal.before?.seriesId ?? null) !== (proposal.after.seriesId ?? null);
+      const series = changedSeries && active(token) ? await request('/admin/series').catch(() => []) : [];
+      if (active(token)) review(proposal, series);
     } catch (e) {
       if (!active(token)) return;
       main.replaceChildren(hint('这份改稿暂时无法保存。'));
@@ -84,19 +86,20 @@ export function historicalReviews({ api, signal, icon, notify, received }) {
       foot.append(button('关闭', () => modal.close()));
     }
   }
-  function review({ticket, before, after, status, expose}) {
+  function review({ticket, before, after, status, expose}, series) {
     screen(names[ticket.operation] + ' · 核对改动','file');
     const label = before ? states[status] + ' · 版本 ' + ticket.version + ' · ' + before.slug : '将存入草稿箱 · 仅站主可见';
     const summary = el('section', null, 'ae-target');
     summary.append(el('strong', after.title || '未命名草稿'), hint(label));
     main.append(summary);
-    const fields = { title:'标题', summary:'摘要', articleType:'类型', tags:'标签',
+    const fields = { title:'标题', summary:'摘要', articleType:'类型', seriesId:'所属专栏', tags:'标签',
       visibility:'可见性', contentDate:'记录日期', publishedAt:'发布日期（北京时间）', coverMediaId:'封面编号', featuredRank:'精选排名' };
     const format = (key,v) => {
       if (v == null) return '未设置';
       if (key === 'publishedAt') return shanghaiDate(v);
       if (key === 'visibility') return visibility[v];
       if (key === 'articleType') return articleTypes[v];
+      if (key === 'seriesId') return series.find(item => item.id === v)?.name || '专栏 #' + v;
       if (Array.isArray(v)) return v.join('、') || '无';
       return String(v) || '空';
     };

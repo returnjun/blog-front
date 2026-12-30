@@ -6,6 +6,7 @@ import { commentSetting } from './studio-discussion.js';
 import { createInlineMediaEditor } from './inline-media-editor.js';
 import { articlePreviewButton } from './studio-article-preview.js';
 import { articleSeoEditor } from './studio-article-seo.js';
+import { askSeriesName, seriesChanges } from './studio-series.js';
 import { renderArticleMarkdown } from './article-markdown.js';
 import { articleShelf, articleShelfTitles, articleTypes as types, articleVisibility as visibility,
   articleListUrl, articleEditorUrl, readArticleFilters, readArticleShelf } from './studio-article-shelves.js';
@@ -14,7 +15,7 @@ const stages = { DEVELOPING: '开发中', COMPLETED: '已完成', MAINTAINING: '
 const statuses = { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下线' };
 const sections = {
   articles: { name: '文章', heading: '文章手记', mark: 'book', title: 'title', body: 'bodyMarkdown',
-    metadata: ['articleType', 'visibility', 'slug', 'tags', 'contentDate', 'publicationTime', 'coverMediaId', 'featuredRank'] },
+    metadata: ['articleType', 'seriesId', 'visibility', 'slug', 'tags', 'contentDate', 'publicationTime', 'coverMediaId', 'featuredRank'] },
   projects: { name: '作品', heading: '作品展柜', mark: 'case', title: 'name', body: 'bodyMarkdown',
     metadata: ['slug', 'developmentStage', 'techStack', 'repositoryUrl', 'demoUrl', 'coverMediaId', 'featuredRank', 'sortOrder'] },
   tools: { name: '工具', heading: '工具口袋', mark: 'grid', title: 'name', body: 'description',
@@ -24,6 +25,7 @@ const fields = {
   title: ['文章标题', 'text'], name: ['名称', 'text'], summary: ['摘要', 'multiline'],
   bodyMarkdown: ['Markdown 正文', 'markdown'], description: ['Markdown 说明', 'markdown'],
   articleType: ['文章类型', types, 'TECH'], developmentStage: ['开发阶段', stages, 'DEVELOPING'],
+  seriesId: ['所属专栏', { '': '不加入专栏' }],
   slug: ['网址标识', 'text'], visibility: ['可见性', visibility, 'PRIVATE'],
   tags: ['标签', 'list'], techStack: ['技术栈', 'list'], contentDate: ['记录日期', 'date'],
   publicationTime: ['发布时间', 'datetime-local'],
@@ -209,6 +211,7 @@ async function renderList(root, { section, articleShelf: shelf, query, api, sign
     if (item.scheduledAt) meta.append(el('span', scheduleLabel(item.scheduledAt), 'sc-schedule-date'));
     const description = [types[item.articleType] || stages[item.developmentStage], visibility[item.visibility], item.slug];
     meta.append(el('span', description.filter(Boolean).join(' · ')));
+    if (item.seriesName) meta.append(el('span', '专栏 · ' + item.seriesName, 'sc-row-series'));
     words.append(title, meta);
     const action = trash ? '查看' : articles && shelf === 'drafts' ? '继续写' : '编辑';
     const edit = link(action, href);
@@ -297,6 +300,100 @@ function publicationField(wrapper, label, input) {
   };
 }
 
+function seriesField(wrapper, control, record, { api, signal, isSessionLocked }, create) {
+  const options = new Map();
+  wrapper.classList.add('sc-series-field');
+  const header = el('div', null, 'st-count-label sc-series-head');
+  const caption = el('div', null, 'st-actions');
+  caption.append(wrapper.querySelector('label'), el('small', '选填', 'st-status'));
+  const actions = el('div', null, 'st-actions');
+  const add = button('新建专栏', create);
+  add.setAttribute('aria-haspopup', 'dialog');
+  const manage = link('', '/admin/series');
+  manage.target = '_blank';
+  manage.rel = 'noopener';
+  manage.title = '在新标签页管理专栏';
+  manage.setAttribute('aria-label', manage.title);
+  manage.append(icon('settings'), el('span', '管理'));
+  actions.append(add, manage);
+  header.append(caption, actions);
+  const retry = el('div', null, 'st-count-label sc-series-retry');
+  retry.append(el('small', '暂时无法读取专栏', 'st-error'), button('重试', load));
+  retry.hidden = true;
+  const hint = el('small', null, 'sc-series-hint');
+  hint.setAttribute('role', 'status');
+  wrapper.prepend(header);
+  wrapper.append(retry, hint);
+
+  function include(id, name) {
+    if (!id) return;
+    let option = options.get(id);
+    if (!option) {
+      option = new Option(name || '专栏 #' + id, id);
+      options.set(id, option);
+      control.add(option);
+    } else if (name && option.textContent !== name) {
+      option.textContent = name;
+    }
+  }
+  // 先用文章自身的归属回填，列表迟到或失败都不能让保存操作清空原专栏。
+  include(record.seriesId, record.seriesName);
+  fillControl(control, record.seriesId);
+  function syncLink() {
+    manage.href = '/admin/series' + (control.value ? '?id=' + control.value : '');
+  }
+  control.addEventListener('input', () => {
+    hint.textContent = '';
+    syncLink();
+  });
+  // 在另一标签页改名或删除后只同步选项，保留本地未保存的正文和版本。
+  function refreshOptions() {
+    if (!wrapper.hidden && !actions.hidden && !isSessionLocked?.()) void load();
+  }
+  const notifyChange = seriesChanges(signal, refreshOptions);
+  window.addEventListener('focus', refreshOptions, { signal });
+  let generation = 0;
+  async function load() {
+    const current = ++generation;
+    const previous = new Set(options.keys());
+    retry.hidden = true;
+    control.setAttribute('aria-busy', 'true');
+    try {
+      const list = await api('/admin/series', { signal });
+      if (signal.aborted || current !== generation) return;
+      for (const { id, name } of list) {
+        include(id, name);
+        previous.delete(id);
+      }
+      // 只移除发起读取前已有的选项，避免误删请求期间刚创建的专栏。
+      if (previous.has(Number(control.value))) {
+        control.value = '';
+        hint.textContent = '所选专栏已删除，已切换为「不加入专栏」。';
+        syncLink();
+      }
+      for (const id of previous) {
+        options.get(id).remove();
+        options.delete(id);
+      }
+    } catch {
+      if (!signal.aborted && current === generation) retry.hidden = false;
+    } finally {
+      if (current === generation) control.removeAttribute('aria-busy');
+    }
+  }
+  return {
+    include, load, notifyChange,
+    name: id => options.get(id)?.textContent ?? null,
+    refresh(page, deleted) {
+      const wasHidden = wrapper.hidden || actions.hidden;
+      wrapper.hidden = page;
+      actions.hidden = !!deleted;
+      syncLink();
+      if (!page && !deleted && (!generation || wasHidden)) void load();
+    }
+  };
+}
+
 function createField(key, record, section) {
   const [caption, type, initial] = fields[key];
   const labelText = key === 'name' ? sections[section].name + '名称' : caption;
@@ -350,8 +447,9 @@ function createField(key, record, section) {
   return { wrapper, control };
 }
 
-function displayValue(key, value) {
+function displayValue(key, value, series) {
   if (key === 'publicationTime') return value ? scheduleLabel(value) : '发布时自动填写';
+  if (key === 'seriesId') return series.name(value) || '不加入专栏';
   const type = fields[key][1];
   if (typeof type === 'object') return type[value] || value || '（空）';
   if (Array.isArray(value)) return value.join('\n') || '（空）';
@@ -368,7 +466,7 @@ function readValue(key, control, record) {
     if (!raw || !control.validity.valid) return null;
     return new Date(raw + '+08:00').toISOString();
   }
-  if (['number', 'media'].includes(type)) return raw === '' ? null : Number(raw);
+  if (key === 'seriesId' || ['number', 'media'].includes(type)) return raw === '' ? null : Number(raw);
   if (type === 'list') {
     const original = record[key] || [];
     return raw === original.join('\n') ? original : raw.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
@@ -753,7 +851,7 @@ async function renderEditor(root, ctx) {
   const keys = [spec.title, ...(section === 'tools' ? [] : ['summary']), spec.body, ...spec.metadata];
   const controls = {};
   const counters = [];
-  let bodyEditor, surface, refreshTime, bodyUploading = false;
+  let bodyEditor, surface, refreshTime, series, bodyUploading = false;
   for (const key of keys) {
     const { wrapper, control } = createField(key, record, section);
     if (about && ['articleType', 'slug', 'tags', 'contentDate', 'featuredRank'].includes(key))
@@ -769,6 +867,7 @@ async function renderEditor(root, ctx) {
     const isMetadata = spec.metadata.includes(key);
     (isMetadata ? settings : page).append(wrapper);
     if (key === 'publicationTime') refreshTime = publicationField(wrapper, wrapper.querySelector('label'), control);
+    if (key === 'seriesId') series = seriesField(wrapper, control, record, ctx, createSeries);
     if (fields[key][1] === 'media') {
       const group = el('div', null, 'sc-media-field');
       const choose = media => {
@@ -855,7 +954,7 @@ async function renderEditor(root, ctx) {
       const error = validateTime();
       if (error) throw new Error(error);
       const data = payload();
-      return { ...record, ...data, publishedAt: data.publicationTime };
+      return { ...record, ...data, seriesName: series.name(data.seriesId), publishedAt: data.publicationTime };
     },
     readSettings: previewSignal => api('/settings', { signal: previewSignal }),
     onOpenChange(open) {
@@ -865,6 +964,35 @@ async function renderEditor(root, ctx) {
     }
   }) : null;
 
+  async function createSeries() {
+    const name = await askSeriesName(signal);
+    if (!name || locked || blocked || record.deletedAt) return;
+    locked = true;
+    clearTimeout(timer);
+    refreshActions();
+    try {
+      if (pending && !await pending) return;
+      if (signal.aborted) return;
+      const item = await api('/admin/series', { method: 'POST', body: { name }, signal });
+      if (signal.aborted) return;
+      series.include(item.id, item.name);
+      series.notifyChange();
+      controls.seriesId.value = item.id;
+      controls.seriesId.dispatchEvent(new Event('input', { bubbles: true }));
+      flash('已创建并选中专栏', { detail: item.name, signal });
+    } catch (error) {
+      if (signal.aborted) return;
+      // 另一页可能刚创建了同名专栏，刷新选项即可继续写作。
+      if (error.status === 409) void series.load();
+      warn(error.message);
+    } finally {
+      locked = false;
+      if (!signal.aborted) {
+        refreshActions();
+        schedule();
+      }
+    }
+  }
   async function uploadCover(file, apply) {
     if (!file || locked || blocked || bodyUploading || record.deletedAt) return;
     let endPreview;
@@ -894,7 +1022,10 @@ async function renderEditor(root, ctx) {
     }
   }
   function payload() {
-    return Object.fromEntries(keys.map(key => [key, readValue(key, controls[key], record)]));
+    const data = Object.fromEntries(keys.map(key => [key, readValue(key, controls[key], record)]));
+    // 暂时切到独立页面时隐藏选项，只有实际保存为页面才会解除归属。
+    if (data.articleType === 'PAGE') data.seriesId = null;
+    return data;
   }
   function note(message, error = false) {
     report.textContent = message;
@@ -973,6 +1104,7 @@ async function renderEditor(root, ctx) {
     editorLengthError();
     validateTime();
     discussionSetting?.show(record.id, !!record.deletedAt, record.status);
+    series?.refresh(controls.articleType.value === 'PAGE', record.deletedAt);
     name.textContent = about ? '关于我' : (record.id ? '编辑' : '新建') + spec.name;
     coverField?.refresh();
     surface?.setReadOnly(!!record.deletedAt || locked || blocked);
@@ -1032,7 +1164,9 @@ async function renderEditor(root, ctx) {
   }
   function accept(updated, snapshot, generation) {
     const wasNew = !record.id;
+    series?.include(updated.seriesId, updated.seriesName);
     for (const key of keys) {
+      if (key === 'seriesId' && snapshot && controls.articleType.value !== snapshot.articleType) continue;
       if (!snapshot || controls[key].value === snapshot[key]) fillControl(controls[key], fieldValue(updated, key));
     }
     record = updated;
@@ -1057,6 +1191,7 @@ async function renderEditor(root, ctx) {
         return;
       }
       const heading = el('h2', '核对服务器版本 ' + latest.version);
+      series?.include(latest.seriesId, latest.seriesName);
       const compare = el('div', null, 'sc-differences');
       const choices = {};
       const reads = payload();
@@ -1071,8 +1206,8 @@ async function renderEditor(root, ctx) {
         choices[key] = pick;
         row.append(el('strong', fields[key][0]), pick);
         const detail = el('details');
-        detail.append(el('summary', '对比内容'), el('small', '本地'), el('pre', displayValue(key, mine)),
-          el('small', '服务器'), el('pre', displayValue(key, remote)));
+        detail.append(el('summary', '对比内容'), el('small', '本地'), el('pre', displayValue(key, mine, series)),
+          el('small', '服务器'), el('pre', displayValue(key, remote, series)));
         row.append(detail);
         compare.append(row);
       }
@@ -1082,12 +1217,16 @@ async function renderEditor(root, ctx) {
           confirmLabel: '舍弃并载入', cancelLabel: '保留修改', tone: 'danger', signal
         })) return;
         const local = payload();
+        const chosen = key => !latest.deletedAt && choices[key]?.value === 'local' ? local[key] : fieldValue(latest, key);
+        if (section === 'articles' && chosen('articleType') === 'PAGE' && chosen('seriesId')) {
+          warn('独立页面不能加入专栏，请重新选择文章类型或所属专栏的版本。');
+          return;
+        }
         let retained = false;
         for (const key of keys) {
-          const retain = !latest.deletedAt && choices[key]?.value === 'local';
-          const remote = fieldValue(latest, key);
-          fillControl(controls[key], retain ? local[key] : remote);
-          retained ||= retain && normalized(local[key]) !== normalized(remote);
+          const value = chosen(key);
+          fillControl(controls[key], value);
+          retained ||= normalized(value) !== normalized(fieldValue(latest, key));
         }
         record = latest; readTimeIntent(); revision++; savedRevision = retained ? revision - 1 : revision;
         if (section === 'articles') syncArticleLocation();
@@ -1104,6 +1243,7 @@ async function renderEditor(root, ctx) {
   async function failed(error) {
     if (signal.aborted) return;
     warn(error.message);
+    if (controls.seriesId?.value && error.status === 404) void series.load();
     if (record.id && error.status === 409) {
       blocked = true; conflict.hidden = false;
       conflict.textContent = '正在核对服务器版本…';
@@ -1324,6 +1464,7 @@ async function renderEditor(root, ctx) {
   form.addEventListener('input', event => {
     if (controls[event.target.name] !== event.target) return;
     revision++;
+    if (event.target === controls.articleType) series.refresh(controls.articleType.value === 'PAGE', record.deletedAt);
     if (event.target === controls.publicationTime) {
       const previous = planning();
       readTimeIntent();

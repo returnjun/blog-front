@@ -221,9 +221,12 @@
 }
 .ai-welcome .stamp-art { width: clamp(64px, 9cqw, 84px); }
 .studio .ai-welcome h2 { color: var(--ink); font-size: clamp(22px, 3cqw, 30px); font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
-.ai-seo-prompts { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 8px; }
-.ai-seo-prompts .st-btn { font-size: 13px; padding-inline: 10px; min-height: 36px; }
-.ai-seo-prompts + small { color: var(--quiet); }
+.ai-welcome .st-text-link { display: inline-block; padding-block: 6px; }
+.ai-prompt-links { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.ai-prompts { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 8px; }
+.ai-series-prompts, .ai-album-prompts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ai-prompts .st-btn { font-size: 13px; padding-inline: 10px; min-height: 36px; }
+.ai-prompts + small { color: var(--quiet); }
 .ai-messages { display: flex; flex-direction: column; align-items: stretch; gap: 20px; width: 100%; max-width: 760px; margin-inline: auto; padding: 4px 0 12px; }
 .ai-messages:empty, .ai-images:empty, .ai-recovery:empty, .ai-notice:empty { display: none; }
 .ai-message { min-width: 0; max-width: 100%; color: var(--ink); overflow-wrap: anywhere; }
@@ -233,6 +236,7 @@
 .ai-message-model { margin-inline-start: 7px; color: var(--quiet); font-weight: 400; }
 .ai-content { min-width: 0; color: var(--ink); font: inherit; line-height: 1.75; white-space: pre-wrap; }
 .ai-markdown { white-space: normal; }
+.ai-markdown a { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
 .ai-markdown :is(p, ul, ol, blockquote, pre, table) { margin: 0 0 .8em; }
 .ai-markdown > :last-child { margin-bottom: 0; }
 .ai-markdown :is(h1, h2, h3, h4) { margin: 1em 0 .4em; font-size: 1.15em; line-height: 1.45; color: var(--ink); }
@@ -354,6 +358,8 @@
   .ai-layout .ai-send span { display: none; }
   .ai-layout .ai-send { min-width: 40px; padding-inline: 0; }
   .ai-welcome .stamp-art { width: 56px; }
+  .ai-welcome:has(.ai-series-prompts, .ai-album-prompts) .stamp-art { display: none; }
+  :is(.ai-series-prompts, .ai-album-prompts) .st-btn { min-height: 40px; padding-inline: 4px; }
   .studio .ai-welcome h2 { font-size: 20px; }
   .ai-composer { gap: 5px; padding: 6px; }
 }

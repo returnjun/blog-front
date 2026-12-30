@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { renderArticleMarkdown } from './public/article-markdown.js';
 import { articleMetadata, articlePath, escapeHtml as esc, pageHead, pageNumber, scriptJson, seoSiteName } from './public/seo-meta.js';
-import { sections, pageUrl, actionUrl, formatFor, inboxPath } from './public/catalog-elements.js';
+import { sections, pageUrl, articleSeries, seriesChoices, actionUrl, formatFor, inboxPath } from './public/catalog-elements.js';
 import { isFriendUrl } from './public/friend-links.js';
 import { dayAtSite, weekDays, validDate, boardPath } from './public/decision-calendar.js';
 
@@ -68,9 +68,23 @@ const link = (href, text) => '<a href="' + esc(href) + '">' + esc(text) + '</a>'
 const panel = (title, body) => '<div class="wrap cat-page"><section class="cat-letter"><h1>' + esc(title) +
   '</h1>' + body + '</section></div>';
 
+function seriesLink(item) {
+  const series = articleSeries(item);
+  return series ? '<div class="cat-meta">' + link(series.href, series.label) + '</div>' : '';
+}
+
+function seriesNav(series, params) {
+  const choices = seriesChoices(series, params);
+  if (!choices.length) return '';
+  return '<nav class="cat-choices cat-series-choices" aria-label="文章专栏">' +
+    choices.map(({ href, name, current, articleCount }) => '<a class="cat-choice" href="' + esc(href) + '"' +
+      (current ? ' aria-current="true"' : '') + '>' + esc(name) +
+      (articleCount == null ? '' : '<small>' + esc(articleCount) + ' 篇</small>') + '</a>').join('') + '</nav>';
+}
+
 function cards(section, items) {
   return items.map(item => '<article><h2>' + link(detailPath(section, item), item.title || item.name)
-    + '</h2>' + paragraph(item.summary || item.description) + '</article>').join('\n');
+    + '</h2>' + seriesLink(item) + paragraph(item.summary || item.description) + '</article>').join('\n');
 }
 
 function article(item, section, settings) {
@@ -82,7 +96,7 @@ function article(item, section, settings) {
     [actionUrl(item.entryUrl, true), '进入工具']].filter(([url]) => url).map(([url, label]) => link(url, label)).join(' ');
   return '<div class="wrap cat-page reading-page"><article class="cat-letter reading-letter">' +
     '<header class="cat-letter-head">' + link('/' + section, sections[section].title) +
-    '<h1>' + esc(title) + '</h1>' + date + paragraph(item.summary) + '</header>' + cover(item) +
+    '<h1>' + esc(title) + '</h1>' + seriesLink(item) + date + paragraph(item.summary) + '</header>' + cover(item) +
     '<div class="cat-markdown">' + body + '</div>' + actions + '</article></div>';
 }
 
@@ -138,12 +152,15 @@ async function renderContent(url, settings, read, initial) {
     const args = new URL(pageUrl(section, params), url).searchParams;
     args.set('page', page);
     args.set('size', size);
-    const data = await first(path + '?' + args);
+    const [data, series] = await Promise.all([
+      first(path + '?' + args),
+      section === 'articles' ? first('/series').catch(() => null) : null
+    ]);
     const last = Math.max(1, Math.ceil(data.total / size));
     if (page > last) missing();
     const nav = pager(page, last, n => pageUrl(section, params, { page: n }));
     return { body: panel(sections[section].title, (section === 'tools' ? link('/tools/focus', '番茄专注钟') : '') +
-      cards(section, data.items) + nav) };
+      (series ? seriesNav(series, params) : '') + cards(section, data.items) + nav) };
   }
   const slug = path === '/about' ? 'about' : path.split('/').at(-1);
   if (slug.length > 160 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) missing();

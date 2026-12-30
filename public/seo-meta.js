@@ -29,7 +29,7 @@ export function articleMetadata(item, siteName) {
 
 const pages = {
   '/': ['首页', '春日部邮局，把技术、生活与沿途的风景装进信封。'],
-  '/articles': ['文章手记', '浏览技术笔记、生活随笔和日记，按日期与标签查找文章。'],
+  '/articles': ['文章手记', '浏览技术笔记、生活随笔和日记，按专栏、日期与标签查找文章。'],
   '/projects': ['作品展柜', '浏览作品、项目介绍、技术栈与演示。'],
   '/tools': ['工具口袋', '探索实用工具和专注计时器。'],
   '/tools/focus': ['番茄专注钟', '用专注与休息交替的计时器安排工作和学习。'],
@@ -65,7 +65,7 @@ export function pageHead(url, settings, item, status = 200) {
   if (item?.articleType) path = articlePath(item.slug);
   const list = ['/articles', '/projects', '/tools', '/decisions'].includes(path);
   const page = list ? pageNumber(url) : 1;
-  const filtered = list && ['keyword','tag','publishedDate','type','tech','developmentStage','date','from','mine','as']
+  const filtered = list && ['keyword','tag','publishedDate','type','seriesId','tech','developmentStage','date','from','mine','as']
     .some(key => url.searchParams.get(key));
   const privatePage = path === '/reader' || path === '/tools/future-letter';
   const article = item?.articleType && item.articleType !== 'PAGE';

@@ -236,6 +236,7 @@ html:has(.sky-window[open]) { overflow: hidden; }
 .letter-row:hover h3 { color: var(--red); }
 .letter-row > .icon { color: var(--quiet); width: 16px; margin-left: auto; }
 .letter-row .cover { width: 88px; height: 80px; flex: none; border-radius: 7px; object-fit: cover; order: 1; margin-left: auto; }
+.letter-row .cover.tech-cover { width: clamp(82px, 24cqi, 144px); height: auto; aspect-ratio: 3 / 2; object-fit: contain; }
 .letter-row .cover ~ .icon { display: none; }
 .letter-info { min-width: 0; overflow-wrap: anywhere; }
 .letter-info h3 { color: var(--ink); margin: 7px 0; font-size: clamp(20px, 3.45cqi, 26px); line-height: 1.4; text-wrap: balance; }

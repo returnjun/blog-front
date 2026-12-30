@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { installPostalSelects } from './postal-select.js';
-import { applyPageHead, articleMetadata } from './seo-meta.js';
-import { articleTypes, formatFor, inboxPath } from './catalog-elements.js';
+import { applyPageHead } from './seo-meta.js';
+import { articleSeries, articleTypes, formatFor, inboxPath, media } from './catalog-elements.js';
 import { trackPublicPage } from './analytics.js';
 import { mountFocusIndicator, renderFocusClock } from './focus-clock.js';
 import { mountTimeTrain } from './time-train.js';
@@ -51,19 +51,15 @@ function icon(name) {
 function letterRow(item, formatter, latest) {
   const row = element('a', 'letter-row');
   row.href = '/articles/' + encodeURIComponent(item.slug);
-  if (item.coverMediaId) {
-    const img = element('img', 'cover');
-    img.src = '/media/' + encodeURIComponent(item.coverMediaId);
-    img.alt = articleMetadata(item).coverAlt;
-    img.loading = 'lazy';
-    img.addEventListener('error', () => img.remove(), { once: true });
-    row.append(img);
-  }
+  const cover = media(item, 'cover');
+  if (cover) row.append(cover);
   const info = element('div', 'letter-info');
   const date = new Date(item.publishedAt);
   const meta = element('span', 'letter-meta');
   if (latest) meta.append(element('span', 'letter-latest', '最新'));
   if (articleTypes[item.articleType]) meta.append(element('span', 'letter-type', articleTypes[item.articleType]));
+  const series = articleSeries(item);
+  if (series) meta.append(element('span', 'letter-series', series.label));
   if (item.publishedAt && Number.isFinite(date.valueOf())) {
     const time = element('time', null, formatter.format(date));
     time.dateTime = date.toISOString();

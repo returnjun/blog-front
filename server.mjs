@@ -31,7 +31,7 @@ const types = {
   '.avif': 'image/avif', '.woff2': 'font/woff2', '.woff': 'font/woff'
 };
 const publicPage = /^\/(?:articles(?:\/[^/]+)?|projects(?:\/[^/]+)?|tools(?:\/(?:focus|future-letter))?|catalog\/tools\/[^/]+|albums(?:\/[1-9]\d*)?|about|reader|decisions)?\/?$/;
-const studioPage = /^\/admin(?:\/(?:index\.html|(?:articles|projects|tools)(?:\/(?:new|[1-9]\d*))?|ai|drafts|media|music|albums|about|settings|comments|friend-links))?\/?$/;
+const studioPage = /^\/admin(?:\/(?:index\.html|(?:articles|projects|tools)(?:\/(?:new|[1-9]\d*))?|ai|drafts|series|media|music|albums|about|settings|comments|friend-links))?\/?$/;
 const backendPrefix = /^\/(?:api|media)(?:\/|$)/;
 
 function fail(res, status, detail) {

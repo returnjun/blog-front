@@ -1,4 +1,4 @@
-import { icon, node } from './catalog-elements.js';
+import { icon, link, node } from './catalog-elements.js';
 import { ask, flash } from './studio-feedback.js';
 import { bindLengthCounter, validateLength } from './studio-text.js';
 import { uploadArticleImage } from './studio-article-media.js';
@@ -27,6 +27,14 @@ function heading(text) {
   mark.setAttribute('class', 'sc-icon');
   title.append(mark, node('h1', '', text));
   return title;
+}
+
+function albumActions(control, id = 'new') {
+  const actions = node('div', 'st-actions');
+  const assistant = link('用 AI 管理', '/admin/ai?albumId=' + id, 'st-btn');
+  assistant.prepend(icon('chat'));
+  actions.append(assistant, control);
+  return actions;
 }
 
 function field(label, input, limit) {
@@ -157,7 +165,7 @@ async function pickMedia(api, signal, photos) {
   return accepted ? [...selected] : [];
 }
 
-export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave }) {
+export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave, query, replace }) {
   let albums = await api(endpoint, { signal });
   if (signal.aborted) return;
   let dirty = false;
@@ -193,19 +201,20 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
     }
   }
 
+  async function openAlbum(id) {
+    const saved = await api(endpoint + '/' + id, { signal });
+    if (!signal.aborted) edit(saved);
+  }
+
   function showList() {
     dirty = false;
+    replace(endpoint);
     const header = node('header', 'sc-heading');
-    header.append(heading('我的相册'), button('新建相册', () => edit(), 'st-btn st-primary', 'pen'));
+    header.append(heading('我的相册'), albumActions(button('新建相册', () => edit(), 'st-btn st-primary', 'pen')));
     const total = albums.reduce((n, a) => n + a.photoCount, 0);
     const summary = node('p', 'sa-summary', albums.length + ' 本相册 · ' + total + ' 张照片');
     const shelf = node('div', 'sa-shelf');
-    for (const album of albums) {
-      shelf.append(albumCard(album, () => run(async () => {
-        const saved = await api(endpoint + '/' + album.id, { signal });
-        if (!signal.aborted) edit(saved);
-      })));
-    }
+    for (const album of albums) shelf.append(albumCard(album, () => run(() => openAlbum(album.id))));
     if (!albums.length) {
       const empty = node('div', 'sa-empty');
       empty.append(node('span', 'sa-postcard'), node('h2', '', '还没有相册'),
@@ -217,6 +226,7 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
 
   function edit(saved) {
     dirty = false;
+    if (saved) replace(endpoint + '?id=' + saved.id);
     const photos = (saved?.photos || []).map(p => ({ ...p }));
     const previous = new Set(photos.map(p => p.mediaId));
     let cover = saved?.coverMediaId || photos[0]?.mediaId || null;
@@ -227,7 +237,7 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
         window.scrollTo(0, 0);
       }
     }, 'sa-back', 'arrow');
-    header.append(heading(saved ? '编辑相册' : '新建相册'), back);
+    header.append(heading(saved ? '编辑相册' : '新建相册'), saved ? albumActions(back, saved.id) : back);
     const fields = node('div', 'sa-fields');
     const title = node('input');
     title.name = 'title';
@@ -333,7 +343,8 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
         const img = photo(p.mediaId, position);
         img.title = p.caption || '';
         frame.append(img);
-        if (!previous.has(p.mediaId)) frame.append(node('span', 'sa-new', '待保存'));
+        const number = '#' + p.mediaId + (previous.has(p.mediaId) ? '' : ' · 待保存');
+        frame.append(node('span', 'sa-photo-id', number));
         const caption = node('input');
         caption.placeholder = '添加照片说明';
         caption.setAttribute('aria-label', position + '说明');
@@ -438,5 +449,12 @@ export async function renderAlbumStudio(root, { api, signal, onDirty, onLeave })
     window.scrollTo(0, 0);
     if (!saved) title.focus({ preventScroll: true });
   }
-  showList();
+  const requested = query.get('id');
+  const selected = requested && albums.find(a => String(a.id) === requested);
+  if (selected) {
+    await openAlbum(selected.id);
+  } else {
+    showList();
+    if (requested) flash('该相册已不存在，已返回相册列表。', { tone: 'info', signal });
+  }
 }

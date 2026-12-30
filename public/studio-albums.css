@@ -87,7 +87,7 @@
   height: 100%;
   object-fit: cover;
 }
-.sa-total, .sa-new, .sa-remove {
+.sa-total, .sa-photo-id, .sa-remove {
   position: absolute;
   padding: 3px 8px;
   border-radius: 6px;
@@ -173,7 +173,7 @@
 }
 .sa-photo:has(.sa-select[aria-pressed=true]) { border-color: var(--st-mark); box-shadow: 0 0 0 2px var(--st-tint); }
 .sa-frame .image-viewer-trigger:focus-visible { outline-offset: -3px; }
-.sa-new { top: 7px; left: 7px; pointer-events: none; }
+.sa-photo-id { top: 7px; left: 7px; pointer-events: none; }
 .sa-remove {
   color: white;
   top: 7px;
@@ -255,6 +255,8 @@
   .sa-fields { gap: 12px; }
 }
 @container albums (max-width: 410px) {
+  .sa-studio .sc-heading .st-actions { width: 100%; }
+  .sa-studio .sc-heading .st-btn { flex: 1; padding-inline: 8px; }
   .sa-fields { grid-template-columns: 1fr; margin-top: 16px; }
   .sa-drop > .cat-icon { display: none; }
   .sa-hint { flex-basis: 100%; }

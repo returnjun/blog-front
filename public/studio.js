@@ -20,7 +20,8 @@ const signout = document.querySelector('#signout');
 const changePassword = document.querySelector('#change-password');
 const forgotPassword = document.querySelector('#forgot-password');
 const sections = {
-  desk: ['工作台', 'home'], ai: ['对话', 'chat'], drafts: [articleShelfTitles.drafts, 'pen'], articles: [articleShelfTitles.finished, 'book'], projects: ['作品展柜', 'case'],
+  desk: ['工作台', 'home'], ai: ['对话', 'chat'], drafts: [articleShelfTitles.drafts, 'pen'], articles: [articleShelfTitles.finished, 'book'],
+  series: ['专栏管理', 'flag'], projects: ['作品展柜', 'case'],
   tools: ['工具口袋', 'grid'], albums: ['相册管理', 'image'], music: ['背景音乐', 'music'],
   about: ['关于我', 'user'],
   comments: ['评论管理', 'mail'], 'friend-links': ['友链管理', 'link'],
@@ -423,6 +424,9 @@ async function render() {
     } else if (section === 'about') {
       const { renderContent } = await import('./studio-content.js');
       if (!signal.aborted) await renderContent(view, { ...ctx, section: 'articles', id: 'about' });
+    } else if (section === 'series') {
+      const { renderSeriesStudio } = await import('./studio-series.js');
+      if (!signal.aborted) await renderSeriesStudio(view, ctx);
     } else if (section === 'albums') {
       const { renderAlbumStudio } = await import('./studio-albums.js');
       if (!signal.aborted) await renderAlbumStudio(view, ctx);

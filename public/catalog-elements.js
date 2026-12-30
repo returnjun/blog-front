@@ -2,7 +2,7 @@ import { siteDateFormatter } from './dates.js';
 import { articleMetadata } from './seo-meta.js';
 
 export const sections = {
-  articles: { name: '文章', title: '文章手记', fields: ['type', 'keyword', 'tag', 'publishedDate'], mark: 'book' },
+  articles: { name: '文章', title: '文章手记', fields: ['type', 'seriesId', 'keyword', 'tag', 'publishedDate'], mark: 'book' },
   projects: { name: '作品', title: '作品展柜', fields: ['developmentStage', 'tech'], mark: 'case' },
   tools: { name: '工具', title: '工具口袋', fields: [], mark: 'grid' }
 };
@@ -46,8 +46,28 @@ export function pageUrl(section, params, changes = {}) {
     const value = Object.hasOwn(changes, field) ? changes[field] : params.get(field);
     if (value) next.set(field, value);
   }
+  // 独立页面不属于专栏。切换时只移除互斥的筛选条件。
+  if (changes.type === 'PAGE') next.delete('seriesId');
+  if (changes.seriesId && next.get('type') === 'PAGE') next.delete('type');
   if (changes.page > 1) next.set('page', changes.page);
   return '/' + section + (next.size ? '?' + next : '');
+}
+
+export function articleSeries(item) {
+  if (!item.seriesId || !item.seriesName || item.articleType === 'PAGE') return null;
+  return {
+    label: '专栏 · ' + item.seriesName,
+    href: pageUrl('articles', new URLSearchParams(), { seriesId: item.seriesId })
+  };
+}
+
+export function seriesChoices(series, params) {
+  const selected = params.get('seriesId') || '';
+  if (!series.length && !selected) return [];
+  return [{ id: '', name: '全部专栏' }, ...series].map(({ id, name, articleCount }) => ({
+    name, articleCount, current: selected === String(id),
+    href: pageUrl('articles', params, { seriesId: id })
+  }));
 }
 
 export function crumb(name, section) {
@@ -79,6 +99,7 @@ export function media(item, className) {
   const id = item.coverMediaId || item.iconMediaId;
   if (!/^\d+$/.test(String(id))) return null;
   const img = node('img', className);
+  if (item.articleType === 'TECH') img.classList.add('tech-cover');
   img.alt = articleMetadata(item).coverAlt;
   img.loading = 'lazy';
   img.src = '/media/' + id;
@@ -86,10 +107,16 @@ export function media(item, className) {
   return img;
 }
 
-export function itemMeta(item, dateFormat) {
+export function itemMeta(item, dateFormat, { shortSeries = false } = {}) {
   const meta = node('div', 'cat-meta');
   const label = articleTypes[item.articleType] || stages[item.developmentStage];
   if (label) meta.append(node('span', 'cat-type', label));
+  const series = articleSeries(item);
+  if (series) {
+    const a = link(shortSeries ? item.seriesName : series.label, series.href, 'cat-series');
+    if (shortSeries) a.setAttribute('aria-label', series.label);
+    meta.append(a);
+  }
   if (item.publishedAt) {
     const published = new Date(item.publishedAt);
     if (!Number.isNaN(published.valueOf())) {

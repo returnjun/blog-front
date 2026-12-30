@@ -6,6 +6,8 @@ import { modelDisplay, modelRequestFields, refreshDraftModel, restoreDraftModel 
 import { gatewaySettings } from './studio-ai-gateway.js';
 import { conversationHistory } from './studio-ai-history.js';
 import { historicalReviews } from './studio-article-assistant.js';
+import { seriesChanges } from './studio-series.js';
+import { promptCursor, promptLinks, welcomePrompts } from './studio-ai-prompts.js';
 import { attachLongMessage, completedRequest, composerState, matches, maxMessageLength, payloadFor, processing, recoverableTask, submitPath, taskPath, taskSummary } from './studio-ai-tasks.js';
 
 const conversationsPath = '/admin/ai/conversations';
@@ -71,6 +73,12 @@ markdown.renderer.rules.link_open = (tokens, i, options, env, renderer) => {
   tokens[i].attrSet('target', '_blank');
   return renderer.renderToken(tokens, i, options);
 };
+
+export function renderAssistantMessage(content) {
+  return markdown.render(content);
+}
+
+export { welcomePrompts };
 
 const icons = {
   settings: 'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
@@ -299,6 +307,7 @@ function modelPicker(api, signal, choose, persist) {
 export async function renderAiStudio(root, { api, signal, query, replace, onDirty, onLeave, notify }, ownerId) {
   const titles = await api(conversationsPath, { signal });
   if (signal.aborted) return;
+  const notifySeriesChange = seriesChanges(signal);
   let detail = null;
   const key = (id = detail?.id) => 'studio.ai.draft.' + ownerId + '.' + (id ?? 'new');
   function composerDraft(id) {
@@ -376,7 +385,15 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   const art = element('span', null, 'ai-welcome-art stamp-art');
   art.setAttribute('aria-hidden', 'true');
   art.append(element('i'));
-  welcome.append(art, element('h2', '今天想聊点什么？'));
+  const greeting = element('div');
+  const discover = element('div', null, 'ai-prompt-links');
+  for (const { label, href } of promptLinks) {
+    const link = element('a', label, 'st-text-link');
+    link.href = href;
+    discover.append(link);
+  }
+  greeting.append(element('h2', '今天想聊点什么？'), discover);
+  welcome.append(art, greeting);
   const transcript = element('div', null, 'ai-messages');
   transcript.setAttribute('role', 'log');
   transcript.setAttribute('aria-label', '对话记录');
@@ -400,24 +417,23 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   input.rows = 1;
   input.placeholder = '发消息，或拖入文件';
   input.setAttribute('enterkeyhint', 'send');
-  // 文章编辑器只带入编号。点选提示后仍由站主核对并发送，不能自动提交或覆盖原有草稿。
-  const seoId = query.get('seoArticle');
-  if (/^[1-9]\d*$/.test(seoId) && Number.isSafeInteger(Number(seoId))) {
-    const help = element('div', '', 'ai-seo-prompts');
-    const prompts = [
-      ['read_article_seo', '查看设置', '查看文章 #' + seoId + ' 的 SEO 设置。'],
-      ['audit_article_seo', '检查 SEO', '请检查文章 #' + seoId + ' 的 SEO，只给建议。'],
-      ['update_article_seo', '优化标题和描述', '请优化文章 #' + seoId + ' 的 SEO 标题和描述并保存。'],
-      ['reset_article_seo', '恢复自动文案', '把文章 #' + seoId + ' 的 SEO 文本恢复自动。']
-    ];
-    for (const [tool, label, text] of prompts) {
+  const suggestions = welcomePrompts(query);
+  const promptConflict = '消息框中已有文字，请先处理再选择提示。';
+  let insertedPrompt = '';
+  if (suggestions) {
+    const help = element('div', '', 'ai-prompts ai-' + suggestions.topic + '-prompts');
+    for (const [tool, label, text] of suggestions.prompts) {
       const choice = action(label, () => {
-        if (input.disabled) return;
-        if (input.value.trim() && !prompts.some(([, , prompt]) => prompt === input.value)) {
-          notice('消息框中已有文字，请先处理再选择提示。');
+        if (input.disabled || composing) return;
+        // 只有刚填入且从未编辑的提示能被下一条提示替换，恢复的草稿即使同文也保留。
+        if (input.value && input.value !== insertedPrompt) {
+          notice(promptConflict);
         } else {
           input.value = text;
-          input.dispatchEvent(new Event('input', { bubbles: true }));
+          applyInput();
+          insertedPrompt = text;
+          const slot = promptCursor(text);
+          input.setSelectionRange(slot, slot);
           notice('');
         }
         input.focus();
@@ -427,8 +443,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
       help.append(choice);
     }
     const intro = element('div');
-    intro.append(element('h2', '文章 #' + seoId + ' 的 SEO'), help,
-      element('small', '使用已保存的内容。选择提示后，可修改消息再发送。'));
+    intro.append(element('h2', suggestions.title), help, element('small', suggestions.hint));
     welcome.replaceChildren(art, intro);
   }
   const files = element('input');
@@ -666,7 +681,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     if (message.content) {
       const body = element('div', null, 'ai-content' + (mine ? '' : ' ai-markdown'));
       if (mine) body.textContent = message.content;
-      else body.innerHTML = markdown.render(message.content);
+      else body.innerHTML = renderAssistantMessage(message.content);
       row.append(body);
     }
     if (message.mediaIds?.length || message.attachments?.length) {
@@ -724,7 +739,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     welcome.hidden = !empty;
     transcript.hidden = empty;
     transcript.replaceChildren(...nodes);
-    conversation.scrollTop = conversation.scrollHeight;
+    conversation.scrollTop = empty ? 0 : conversation.scrollHeight;
   }
   function update() {
     if (prepareLongText()) persist();
@@ -739,7 +754,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     detail = null;
     missingSelection = false;
     draft = composerDraft();
-    if (seoId) welcome.replaceChildren(art, element('h2', '今天想聊点什么？'));
+    welcome.replaceChildren(art, greeting);
     replace('/admin/ai');
     history.show(false); notice(''); update(); void models.load();
     input.focus({ preventScroll: true });
@@ -850,6 +865,8 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     }
   }
   function applyInput(insertion) {
+    insertedPrompt = '';
+    if (!input.value && note.textContent === promptConflict) notice('');
     draft.content = input.value;
     delete draft.blockedPaste;
     if (prepareLongText(insertion)) { drawAttachments(); notice(''); }
@@ -973,6 +990,8 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
         const loaded = await api(conversationsPath + '/' + encodeURIComponent(task.conversationId), { signal });
         if (signal.aborted || version !== viewVersion || revision !== pollVersion || detail?.id !== task.conversationId) return;
         detail = loaded;
+        if (detail.messages.some(m => m.role === 'assistant' && matches(m, task) &&
+          /\[专栏管理\]\(\/admin\/series(?:\?id=[1-9]\d*)?\)/.test(m.content))) notifySeriesChange();
         releaseIfRecorded(task);
         if (!draft.pending) observed = detail.latestTask;
         updateListEntry(detail); update();

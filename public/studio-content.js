@@ -17,9 +17,9 @@ const sections = {
   articles: { name: '文章', heading: '文章手记', mark: 'book', title: 'title', body: 'bodyMarkdown',
     metadata: ['articleType', 'seriesId', 'visibility', 'slug', 'tags', 'contentDate', 'publicationTime', 'coverMediaId', 'featuredRank'] },
   projects: { name: '作品', heading: '作品展柜', mark: 'case', title: 'name', body: 'bodyMarkdown',
-    metadata: ['slug', 'developmentStage', 'techStack', 'repositoryUrl', 'demoUrl', 'coverMediaId', 'featuredRank', 'sortOrder'] },
+    metadata: ['slug', 'developmentStage', 'publicationTime', 'techStack', 'repositoryUrl', 'demoUrl', 'coverMediaId', 'featuredRank', 'sortOrder'] },
   tools: { name: '工具', heading: '工具口袋', mark: 'grid', title: 'name', body: 'description',
-    metadata: ['slug', 'visibility', 'entryUrl', 'iconMediaId', 'sortOrder'] }
+    metadata: ['slug', 'visibility', 'publicationTime', 'entryUrl', 'iconMediaId', 'sortOrder'] }
 };
 const fields = {
   title: ['文章标题', 'text'], name: ['名称', 'text'], summary: ['摘要', 'multiline'],
@@ -101,6 +101,14 @@ function publicUrl(section, record) {
   return (section === 'tools' ? '/catalog/tools/' : '/' + section + '/') + encodeURIComponent(record.slug);
 }
 
+function showcaseAssistant(section, item) {
+  const key = section === 'projects' ? 'projectId' : 'toolId';
+  const action = !item ? '用 AI 管理' : item.deletedAt ? '用 AI 恢复' : '用 AI 修改';
+  const a = link(action, '/admin/ai?' + key + '=' + (item?.id || 'new'));
+  if (item) a.setAttribute('aria-label', action + (item.name || '未命名' + sections[section].name));
+  return a;
+}
+
 function pageCount(total) {
   return Math.max(1, Math.ceil(total / pageSize));
 }
@@ -175,7 +183,10 @@ async function renderList(root, { section, articleShelf: shelf, query, api, sign
   heading.append(icon(articles && shelf === 'drafts' ? 'pen' : spec.mark), el('h1', articles ? articleShelfTitles[shelf] : spec.heading));
   const create = link(articles && shelf === 'drafts' ? '新建草稿' : '新建' + spec.name, '/admin/' + section + '/new', 'st-btn st-primary');
   create.prepend(icon('pen'));
-  bar.append(heading, create);
+  const commands = el('div', null, 'st-actions');
+  if (!articles) commands.append(showcaseAssistant(section));
+  commands.append(create);
+  bar.append(heading, commands);
   const tabs = el('nav', null, 'sc-list-tabs');
   tabs.setAttribute('aria-label', '内容状态');
   if (articles) {
@@ -212,11 +223,21 @@ async function renderList(root, { section, articleShelf: shelf, query, api, sign
     const description = [types[item.articleType] || stages[item.developmentStage], visibility[item.visibility], item.slug];
     meta.append(el('span', description.filter(Boolean).join(' · ')));
     if (item.seriesName) meta.append(el('span', '专栏 · ' + item.seriesName, 'sc-row-series'));
+    if (!articles) {
+      const instant = fieldValue(item, 'publicationTime');
+      if (instant) {
+        const time = el('time', (item.publishedAt ? '发布于 ' : '预设 ') + scheduleLabel(instant), 'sc-schedule-date');
+        time.dateTime = instant;
+        meta.append(time);
+      }
+      meta.append(el('span', '展示顺序 ' + item.sortOrder));
+    }
     words.append(title, meta);
     const action = trash ? '查看' : articles && shelf === 'drafts' ? '继续写' : '编辑';
     const edit = link(action, href);
     edit.setAttribute('aria-label', action + (item[spec.title] || '未命名草稿'));
     const actions = el('div', null, 'sc-row-actions');
+    if (!articles) actions.append(showcaseAssistant(section, item));
     if (articles && !trash) {
       const preview = articlePreviewButton({
         signal, fromList: true,
@@ -267,7 +288,8 @@ function scheduleLabel(instant) {
   return beijingInput(instant).replace('T', ' ') + '（北京时间）';
 }
 
-function publicationField(wrapper, label, input) {
+function publicationField(wrapper, label, input, section) {
+  const article = section === 'articles';
   const row = el('div', null, 'sc-time-head');
   const hint = el('small', '', 'sc-time-help');
   const now = button('设为现在', () => {
@@ -286,12 +308,18 @@ function publicationField(wrapper, label, input) {
     input.required = record.status !== 'DRAFT' || !!record.scheduledAt;
     now.hidden = !!record.scheduledAt;
     now.disabled = !!record.deletedAt;
+    const future = Date.parse(input.value + '+08:00') > Date.now();
     const error = input.validity.badInput ? '请填写完整的日期和时间。'
       : input.validity.rangeOverflow || input.validity.rangeUnderflow ? '发布时间超出可保存范围。'
-      : planning && !(Date.parse(input.value + '+08:00') > Date.now()) ? '预约时间已过，请选择新的时间。'
-      : input.validity.valueMissing ? '已发表的文章需要保留发布时间。' : '';
+      : !article && future ? '发布时间不能晚于现在。'
+      : planning && !future ? '预约时间已过，请选择新的时间。'
+      : input.validity.valueMissing ? '已发表的' + sections[section].name + '需要保留发布时间。' : '';
     input.setCustomValidity(error);
     input.setAttribute('aria-invalid', String(!!error));
+    if (!article) {
+      hint.textContent = error || (input.required ? '可补录过去的时间，不影响展示顺序。' : '可预设过去的时间，留空则使用首次发布时的时间。');
+      return error;
+    }
     const target = visibility === 'PRIVATE' ? '私密定稿，仅自己可见' : '自动公开';
     const confirm = record.scheduledAt ? '更新定时' : '定时发布';
     hint.textContent = error || (planning ? '点击「' + confirm + '」保存安排，到时' + target + '。'
@@ -439,7 +467,10 @@ function createField(key, record, section) {
   if (type === 'date' || type === 'datetime-local') {
     bindPostalCalendar(control, {
       title: labelText, zone: '北京时间',
-      clock: () => ({ now: beijingInput(new Date().toISOString()) })
+      clock: () => {
+        const now = beijingInput(new Date().toISOString());
+        return section === 'articles' ? { now } : { now, max: now.slice(0, 10) };
+      }
     });
   }
   label.htmlFor = control.id;
@@ -803,6 +834,7 @@ async function renderEditor(root, ctx) {
   const form = el('form', null, 'sc-editor');
   let coverField;
   const header = el('header', null, 'sc-editor-head');
+  if (section !== 'articles') header.classList.add('st-panel');
   const name = el('h1');
   const savedState = el('p', '', 'sc-saved-state');
   const plan = el('div', null, 'sc-plan');
@@ -866,7 +898,11 @@ async function renderEditor(root, ctx) {
     controls[key] = control;
     const isMetadata = spec.metadata.includes(key);
     (isMetadata ? settings : page).append(wrapper);
-    if (key === 'publicationTime') refreshTime = publicationField(wrapper, wrapper.querySelector('label'), control);
+    if (key === 'publicationTime') refreshTime = publicationField(wrapper, wrapper.querySelector('label'), control, section);
+    if (key === 'visibility' && section === 'tools') wrapper.append(el('small',
+      '私密或下线会隐藏首页和目录入口，工具本身的访问权限保持不变。', 'sc-time-help'));
+    if (key === 'sortOrder') wrapper.append(el('small', section === 'tools'
+      ? '数字越小越靠前，首页展示前两个公开工具。' : '数字越小越靠前，同序时先展示较晚创建的作品。', 'sc-time-help'));
     if (key === 'seriesId') series = seriesField(wrapper, control, record, ctx, createSeries);
     if (fields[key][1] === 'media') {
       const group = el('div', null, 'sc-media-field');
@@ -945,7 +981,7 @@ async function renderEditor(root, ctx) {
   let futureSelected = false;
   function planning() { return !!record.scheduledAt || futureSelected; }
   function readTimeIntent() {
-    futureSelected = !!controls.publicationTime && Date.parse(controls.publicationTime.value + '+08:00') > Date.now();
+    futureSelected = section === 'articles' && Date.parse(controls.publicationTime.value + '+08:00') > Date.now();
   }
   let reading = false;
   const fullPreview = section === 'articles' ? articlePreviewButton({
@@ -1049,7 +1085,7 @@ async function renderEditor(root, ctx) {
   function dirty() { return revision !== savedRevision; }
   function anyChanges() { return dirty() || !!seo?.dirty(); }
   function validateTime() {
-    return refreshTime?.(record, planning(), controls.visibility.value) || '';
+    return refreshTime(record, planning(), controls.visibility?.value);
   }
   function editorLengthError() {
     const errors = Object.entries(editorLimits[section]).map(([key, limit]) =>
@@ -1147,6 +1183,13 @@ async function renderEditor(root, ctx) {
       control.disabled = locked || blocked || bodyUploading;
       actions.append(control);
       if (action === focused && !control.disabled) control.focus({ preventScroll: true });
+    }
+    if (section !== 'articles' && record.id) {
+      const assistant = showcaseAssistant(section, record);
+      assistant.title = '在新标签页管理已保存的内容';
+      assistant.target = '_blank';
+      assistant.rel = 'noopener';
+      actions.append(assistant);
     }
     const href = publicUrl(section, record);
     if (href) {
@@ -1275,10 +1318,8 @@ async function renderEditor(root, ctx) {
     const snapshot = Object.fromEntries(keys.map(key => [key, controls[key].value]));
     const generation = revision;
     const data = payload();
-    if (section === 'articles') {
-      if (data.publicationTime === fieldValue(record, 'publicationTime')) delete data.publicationTime;
-      else if (data.publicationTime === null) data.publicationTime = '';
-    }
+    if (data.publicationTime === fieldValue(record, 'publicationTime')) delete data.publicationTime;
+    else if (data.publicationTime === null) data.publicationTime = '';
     const method = record.id ? 'PUT' : 'POST';
     const endpoint = record.id ? path + '/' + record.id + (automatic ? '/autosave' : '') : path;
     if (record.id) data.version = record.version;

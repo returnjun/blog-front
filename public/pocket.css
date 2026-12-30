@@ -14,9 +14,13 @@
 [data-season=snow] .pocket-tools a { --edge: #d9ccca; background-color: #f8e9e4; }
 [data-season=snow] .pocket-tools .pocket-future { --edge: #bbd2df; background-color: #e4f1fa; }
 .pocket-tools a:hover { border-color: var(--quiet); }
-.pocket-tools img { max-width: 31%; height: auto; flex: none; }
+.pocket-empty { margin: auto; padding: 20px 0; color: var(--quiet); font-size: .875rem; }
+.pocket-tools a:only-child { grid-column: 1 / -1; }
+.pocket-tools img { max-width: 31%; height: auto; aspect-ratio: 108 / 88; object-fit: contain; flex: none; }
+.pocket-tools a > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .pocket-tools strong { display: block; color: var(--ink); font-size: clamp(16px, 1.45vw, 23px); line-height: 1.4; }
 .pocket-tools small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.55; color: var(--green); }
+.pocket-tools strong, .pocket-tools small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pocket-tools .icon { color: var(--green); margin-left: auto; width: 16px; }
 .cat-page a.pocket-date { color: var(--red); border: 1px dashed currentColor; }
 @media (prefers-reduced-motion: no-preference) {

@@ -22,6 +22,7 @@ try {
   const rows = index.locator('.cat-card');
   const links = rows.locator('h2 a');
   const builtins = ['/tools/focus', '/tools/future-letter'];
+  const destination = i => builtins.includes(i.entryUrl) ? i.entryUrl : '/catalog/tools/' + encodeURIComponent(i.slug);
   const hrefs = locator => locator.evaluateAll(list => list.map(a => a.getAttribute('href')));
   async function check(section) {
     await page.locator('.cat-index[data-section=' + section + '] .cat-count').filter({ hasText: '共' }).waitFor();
@@ -35,22 +36,23 @@ try {
     assert.equal(response.status(), 200);
     assert.equal(code, '0000');
     const tools = section === 'tools';
-    const prefix = tools ? '/catalog/tools/' : '/projects/';
-    const pinned = tools && url.searchParams.get('page') === '1' ? builtins : [];
     const actual = await hrefs(links);
-    assert.deepEqual(actual, [...pinned, ...items.map(i => prefix + encodeURIComponent(i.slug))]);
-    const count = tools ? (total + builtins.length) + ' 项工具' : total + ' 项作品';
+    assert.deepEqual(actual, items.map(i => tools ? destination(i) : '/projects/' + encodeURIComponent(i.slug)));
+    const count = total + (tools ? ' 项工具' : ' 项作品');
     assert.equal(await index.locator('.cat-count').innerText(), '共 ' + count);
     for (const [i, item] of items.entries()) {
-      const row = rows.nth(i + pinned.length);
+      const row = rows.nth(i);
       assert.equal(await row.locator('h2').textContent(), item.name);
+      assert(item.publishedAt, '公开记录应有发布时间');
+      assert.equal(await row.locator('time').getAttribute('datetime'), item.publishedAt);
       if (item.summary || item.description) assert.equal(await row.locator('.cat-summary').textContent(), item.summary || item.description);
       if (!tools) assert.deepEqual(await row.locator('.cat-tags a').allTextContents(), item.techStack);
       const thumb = await row.evaluate(el => el.querySelector('img')?.getAttribute('src'));
       if (item.coverMediaId || item.iconMediaId) assert.equal(thumb, '/media/' + (item.coverMediaId || item.iconMediaId));
       else if (thumb && !tools) assert(item.bodyMarkdown.includes(thumb));
     }
-    report.pages.push({ endpoint, status: response.status(), code, total, ids: items.map(i => i.id), actual });
+    report.pages.push({ endpoint, status: response.status(), code, total, ids: items.map(i => i.id),
+      dates: await rows.locator('time').allInnerTexts(), actual });
     return items;
   }
   async function layout(section, width, season, snap = false) {
@@ -103,6 +105,7 @@ try {
   await links.first().click();
   await page.locator('.cat-letter h1').waitFor();
   assert.equal(await page.locator('.cat-letter h1').textContent(), filtered[0].name);
+  assert.equal(await page.locator('.cat-letter-head time').getAttribute('datetime'), filtered[0].publishedAt);
   report.opened.push(new URL(page.url()).pathname);
   await page.goBack();
   await check('projects');
@@ -126,17 +129,19 @@ try {
   await check('projects');
 
   const tools = await review('tools');
-  for (const [selector, target] of [['.pocket-focus', '.focus-toggle'], ['.pocket-future', '.future-welcome a']]) {
-    await index.locator(selector).click();
-    await page.locator(target).waitFor();
-    report.opened.push(new URL(page.url()).pathname);
-    await page.goBack();
-    await check('tools');
-  }
   for (const [n, tool] of tools.entries()) {
-    await links.nth(n + builtins.length).click();
+    await links.nth(n).click();
+    if (builtins.includes(tool.entryUrl)) {
+      await page.locator(tool.entryUrl === '/tools/focus' ? '.focus-toggle' : '.future-welcome a').waitFor();
+      assert.equal(new URL(page.url()).pathname, tool.entryUrl);
+      report.opened.push(tool.entryUrl);
+      await page.goBack();
+      await check('tools');
+      continue;
+    }
     await page.locator('.cat-letter h1').waitFor();
     assert.equal(await page.locator('.cat-letter h1').textContent(), tool.name);
+    assert.equal(await page.locator('.cat-letter-head time').getAttribute('datetime'), tool.publishedAt);
     report.opened.push(new URL(page.url()).pathname);
     if (tool.entryUrl?.startsWith('/articles/')) {
       const entry = page.locator('.cat-actions a').filter({ hasText: '进入工具' });
@@ -154,11 +159,18 @@ try {
   await index.getByText('返回第一页').click();
   await check('tools');
   await page.goto('/');
+  const home = (await (await page.request.get('/api/v1/tools?page=1&size=2')).json()).data.items;
   const shortcuts = page.locator('.home-pocket .pocket-tools a');
-  await shortcuts.first().waitFor();
-  assert.deepEqual(await hrefs(shortcuts), builtins);
-  await shortcuts.first().click();
-  await page.locator('.focus-toggle').waitFor();
+  if (home.length) {
+    await shortcuts.first().waitFor();
+    assert.deepEqual(await hrefs(shortcuts), home.map(destination));
+    assert.deepEqual(await shortcuts.locator('strong').allTextContents(), home.map(item => item.name));
+    await shortcuts.first().click();
+    await page.waitForURL('**' + destination(home[0]));
+  } else {
+    await page.locator('.home-pocket .pocket-empty').waitFor();
+    assert.equal(await shortcuts.count(), 0);
+  }
   assert.deepEqual(report.errors, []);
   report.passed = true;
   console.log('作品与工具目录验收通过', report.layouts.length, '次布局检查', report.opened, '首页快捷入口正常');

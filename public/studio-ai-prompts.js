@@ -2,7 +2,9 @@
 const topics = [
   { key: 'seoArticle', prompts: seoPrompts },
   { key: 'seriesId', label: '试试管理专栏', prompts: seriesPrompts },
-  { key: 'albumId', label: '试试管理相册', prompts: albumPrompts }
+  { key: 'albumId', label: '试试管理相册', prompts: albumPrompts },
+  { key: 'projectId', label: '试试管理作品', prompts: id => showcasePrompts('project', id) },
+  { key: 'toolId', label: '试试管理工具', prompts: id => showcasePrompts('tool', id) }
 ];
 
 export const promptLinks = topics.filter(t => t.label).map(({ key, label }) => ({
@@ -17,7 +19,7 @@ export function welcomePrompts(query) {
   return null;
 }
 
-// 找出空书名号、引号和待补全的照片编号，跳过已有的相册或专栏编号。
+// 跳过已选编号，光标定位到第一处可填写的引号、书名号或编号。
 export function promptCursor(text) {
   const slot = text.search(/[」》]|#(?!\d)/);
   if (slot === -1) return text.length;
@@ -33,6 +35,34 @@ function seoPrompts(seoId) {
       ['audit_article_seo', '检查 SEO', '请检查文章 #' + seoId + ' 的 SEO，只给建议。'],
       ['update_article_seo', '优化标题和描述', '请优化文章 #' + seoId + ' 的 SEO 标题和描述并保存。'],
       ['reset_article_seo', '恢复自动文案', '把文章 #' + seoId + ' 的 SEO 文本恢复自动。']
+    ]
+  };
+}
+
+function showcasePrompts(topic, id) {
+  const project = topic === 'project';
+  const noun = project ? '作品' : '工具';
+  const target = noun + ' #' + (id === 'new' ? '' : id);
+  const tool = project ? 'project' : 'catalog_tool';
+  const image = project ? '封面' : '图标';
+  const fields = project
+    ? ['发布时间', '名称', '网址标识', '摘要', '正文', '开发阶段', '技术栈', '源码地址', '演示地址', '精选排名', '展示顺序']
+    : ['发布时间', '名称', '网址标识', '说明', '工具入口', '可见性', '展示顺序'];
+  const statusTool = 'change_' + tool + '_status';
+  return {
+    topic, title: '管理' + (id === 'new' ? noun : target),
+    hint: '在 # 后填编号，在「」内填新值。发布时间按北京时间填写，例如 2024-12-28 12:34:56。核对变更后单独回复「确认修改」或「取消」。',
+    prompts: [
+      ['list_' + tool + 's', '查看全部', '列出我的所有' + noun + '。'],
+      ['view_' + tool, '查看详情', '查看' + target + '。'],
+      ['create_' + tool, '新建草稿', '新建' + noun + '草稿，名称「」，网址标识「」。'],
+      ...fields.map(field => ['update_' + tool, '改' + field, '把' + target + ' 的' + field + '改为「」。']),
+      ['update_' + tool, '改' + image, '把' + target + ' 的' + image + '改为媒体库 #。'],
+      ['update_' + tool, '清空预设时间', '清空' + target + ' 的预设发布时间。'],
+      [statusTool, '发布', '发布' + target + '。'],
+      [statusTool, '下线', '下线' + target + '。'],
+      [statusTool, '移入回收站', '把' + target + ' 移入回收站。'],
+      [statusTool, '恢复', '从回收站恢复' + target + '。']
     ]
   };
 }

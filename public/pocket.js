@@ -1,38 +1,55 @@
-import { node, link, icon } from './catalog-elements.js';
+import { node, link, icon, media } from './catalog-elements.js';
+import { articleMetadata } from './seo-meta.js';
 
-// 首页用短标题，目录展示完整介绍。两处共用入口和插图。
-export const pocketTools = [
-  {
-    name: '番茄专注钟', path: '/tools/focus', className: 'pocket-focus',
-    picture: '/assets/pocket-tomato.svg', caption: '留一段专心的时间',
-    description: '设好专注和休息的时长，开始一轮番茄钟。切到站内其他页面也能看到剩余时间。'
-  },
-  {
-    name: '未来的一封信', path: '/tools/future-letter', className: 'pocket-future',
-    picture: '/assets/pocket-letter.svg', caption: '定时寄给未来的自己',
-    description: '写下今天的心情，选一个未来的日子。到了约定的时间，信会寄到你的邮箱。'
-  }
-];
+export const homeToolsPath = '/tools?page=1&size=2';
 
-// 站内资料自带的插图。写作台指定的工具图标始终优先。
-export const resourcePictures = new Map([
-  ['/articles/markdown-pocket-guide', '/assets/pocket-markdown.svg'],
-  ['/articles/reading-note-card', '/assets/pocket-notes.svg']
+// 仅本站两个应用可从列表直达。可见性、名称、说明、顺序均以公开目录为准。
+const destinations = new Map([
+  ['/tools/focus', { className: 'pocket-focus', src: '/assets/pocket-tomato.svg' }],
+  ['/tools/future-letter', { className: 'pocket-future', src: '/assets/pocket-letter.svg' }],
+  ['/articles/markdown-pocket-guide', { src: '/assets/pocket-markdown.svg' }],
+  ['/articles/reading-note-card', { src: '/assets/pocket-notes.svg' }]
 ]);
 
-export function homePocket() {
+export function toolDestination(item) {
+  const { className, src } = destinations.get(item.entryUrl) || {};
+  const path = className ? item.entryUrl : '/catalog/tools/' + encodeURIComponent(item.slug);
+  return { path, className, picture: src ? { src, alt: '' } : null };
+}
+
+export async function mountHomePocket(box, api, signal) {
+  let items;
+  try {
+    ({ items } = await api(homeToolsPath, { signal }));
+  } catch {
+    if (!signal.aborted) box.append(node('p', 'pocket-empty', '暂时无法读取工具，请稍后再试。'));
+    return;
+  }
+  if (signal.aborted) return;
+  if (!items.length) {
+    box.append(node('p', 'pocket-empty', '暂无公开工具'));
+    return;
+  }
   const nav = node('nav', 'pocket-tools');
   nav.setAttribute('aria-label', '邮局小工具');
-  for (const tool of pocketTools) {
-    const a = link('', tool.path, tool.className);
-    const img = node('img');
-    Object.assign(img, { src: tool.picture, width: 108, height: 88, alt: '' });
+  for (const item of items) {
+    const { path, className, picture } = toolDestination(item);
+    const a = link('', path, className);
+    const img = media(item, '', picture);
+    if (img) {
+      Object.assign(img, { width: 108, height: 88, alt: '' });
+      a.append(img);
+    }
     const label = node('span');
-    label.append(node('strong', '', tool.name), node('small', '', tool.caption));
+    label.append(node('strong', '', item.name));
+    if (item.description) {
+      const caption = articleMetadata(item).description.split(/[，。！？]/u)[0];
+      label.append(node('small', '', caption));
+    }
     const arrow = icon('arrow');
     arrow.setAttribute('class', 'icon');
-    a.append(img, label, arrow);
+    a.append(label, arrow);
     nav.append(a);
   }
-  return nav;
+  box.append(nav);
 }

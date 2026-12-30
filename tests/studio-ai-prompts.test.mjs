@@ -81,8 +81,35 @@ test('相册入口支持新建，拒绝无效编号，原有专栏和 SEO 提示
   assert.equal(welcomePrompts(new URLSearchParams('albumId=17&seriesId=13')).topic, 'series');
   assert.equal(welcomePrompts(new URLSearchParams('albumId=17&seoArticle=4')).topic, 'seo');
   assert.deepEqual(promptLinks.map(({ href }) => welcomePrompts(new URL(href, 'https://example.org').searchParams).topic),
-    ['series', 'album']);
+    ['series', 'album', 'project', 'tool']);
 });
+
+for (const [topic, noun, kind] of [['project', '作品', 'project'], ['tool', '工具', 'catalog_tool']]) {
+  test(noun + '管理提示包含新增、查看、修改和状态操作，不自动确认', () => {
+    const group = id => welcomePrompts(new URLSearchParams({ [topic + 'Id']: id }));
+    for (const id of ['0', '-1', '01', '9007199254740992', '15 发布', '']) assert.equal(group(id), null);
+    const selected = group('15');
+    assert.equal(selected.topic, topic);
+    assert.match(selected.hint, /北京时间.*确认修改.*取消/);
+    assert.deepEqual(new Set(selected.prompts.map(([tool]) => tool)), new Set([
+      'list_' + kind + 's', 'view_' + kind, 'update_' + kind, 'create_' + kind, 'change_' + kind + '_status'
+    ]));
+    for (const [tool, , text] of selected.prompts) {
+      const targeted = !/^(list_|create_)/.test(tool);
+      assert.deepEqual(text.match(/#\d+/g) || [], targeted ? ['#15'] : []);
+      if (targeted) assert.ok(text.includes(noun + ' #15'));
+      assert.doesNotMatch(text, /确认修改|取消/);
+    }
+    const time = id => group(id).prompts.find(([, , text]) => text.includes('的发布时间改为'))[2];
+    assert.equal(time('15').slice(0, promptCursor(time('15'))), '把' + noun + ' #15 的发布时间改为「');
+    assert.equal(time('new').slice(0, promptCursor(time('new'))), '把' + noun + ' #');
+    const path = '/admin/' + topic + 's/15';
+    const html = renderAssistantMessage('[' + noun + '管理](' + path + ')');
+    assert.ok(html.includes('href="' + path + '"'));
+    assert.ok(html.includes('rel="noopener noreferrer"'));
+    assert.ok(html.includes('target="_blank"'));
+  });
+}
 
 test('快捷语句定位到第一个空位，已有编号和文章标题不被覆盖', () => {
   const caption = welcomePrompts(new URLSearchParams('albumId=17')).prompts.find(([tool]) => tool === 'set_photo_caption')[2];

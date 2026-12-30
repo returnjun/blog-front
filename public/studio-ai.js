@@ -419,6 +419,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   input.setAttribute('enterkeyhint', 'send');
   const suggestions = welcomePrompts(query);
   const promptConflict = '消息框中已有文字，请先处理再选择提示。';
+  const restoredDraft = '已保留上次未发送的内容，请核对后再发送。';
   let insertedPrompt = '';
   if (suggestions) {
     const help = element('div', '', 'ai-prompts ai-' + suggestions.topic + '-prompts');
@@ -513,6 +514,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 168) + 'px';
   }
+  window.addEventListener('resize', resizeInput, { signal });
   function focusComposer() {
     if (signal.aborted || input.disabled || !window.matchMedia('(pointer: fine)').matches) return;
     const active = document.activeElement;
@@ -866,7 +868,7 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   }
   function applyInput(insertion) {
     insertedPrompt = '';
-    if (!input.value && note.textContent === promptConflict) notice('');
+    if (note.textContent === restoredDraft || (!input.value && note.textContent === promptConflict)) notice('');
     draft.content = input.value;
     delete draft.blockedPaste;
     if (prepareLongText(insertion)) { drawAttachments(); notice(''); }
@@ -1177,6 +1179,10 @@ export async function renderAiStudio(root, { api, signal, query, replace, onDirt
   const receipt = query.get('receipt'), local = receipt && unsited().find(d => receiptId(d) === receipt);
   if (selected) await openConversation(selected);
   else if (local) { void models.load(); openUnsited(local); }
-  else { void models.load(); if (draft.pending) later(0); }
+  else {
+    void models.load();
+    if (draft.pending) later(0);
+    else if (suggestions && composerState(draft).hasContent) notice(restoredDraft);
+  }
   focusComposer();
 }

@@ -123,7 +123,7 @@ export function itemMeta(item, dateFormat, { shortSeries = false } = {}) {
     if (!Number.isNaN(published.valueOf())) {
       const time = node('time', '', dateFormat.format(published));
       time.dateTime = item.publishedAt;
-      time.title = '首次发布';
+      time.title = item.articleType ? '首次发布' : '发布时间';
       meta.append(time);
     }
   }

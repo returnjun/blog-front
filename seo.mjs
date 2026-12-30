@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { renderArticleMarkdown } from './public/article-markdown.js';
 import { articleMetadata, articlePath, escapeHtml as esc, pageHead, pageNumber, scriptJson, seoSiteName } from './public/seo-meta.js';
 import { sections, pageUrl, articleSeries, seriesChoices, actionUrl, formatFor, inboxPath } from './public/catalog-elements.js';
+import { homeToolsPath, toolDestination } from './public/pocket.js';
 import { isFriendUrl } from './public/friend-links.js';
 import { dayAtSite, weekDays, validDate, boardPath } from './public/decision-calendar.js';
 
@@ -28,11 +29,12 @@ function send(req, res, status, type, body, headers = {}) {
 function detailPath(section, item) {
   if (section === 'articles') return articlePath(item.slug);
   if (section === 'albums') return '/albums/' + item.id;
-  return (section === 'tools' ? '/catalog/tools/' : '/projects/') + encodeURIComponent(item.slug);
+  if (section === 'tools') return toolDestination(item).path;
+  return '/projects/' + encodeURIComponent(item.slug);
 }
 
 async function sitemap(origin, read) {
-  const entries = new Map(['/', '/articles', '/projects', '/tools', '/tools/focus', '/albums', '/decisions']
+  const entries = new Map(['/', '/articles', '/projects', '/tools', '/albums', '/decisions']
     .map(key => [key, null]));
   const settings = await read('/settings');
   const pageSize = Number(settings.page_size) || 20;
@@ -43,7 +45,8 @@ async function sitemap(origin, read) {
         for (let i = 2; i <= Math.ceil(data.total / pageSize); i++) entries.set('/' + section + '?page=' + i, null);
       }
       for (const item of data.items) {
-        if (!item.seo?.noIndex) entries.set(detailPath(section, item), item.updatedAt);
+        const path = detailPath(section, item);
+        if (!item.seo?.noIndex && path !== '/tools/future-letter') entries.set(path, item.updatedAt);
       }
       if (page * 100 >= data.total || !data.items.length) return;
     }
@@ -82,15 +85,20 @@ function seriesNav(series, params) {
       (articleCount == null ? '' : '<small>' + esc(articleCount) + ' 篇</small>') + '</a>').join('') + '</nav>';
 }
 
-function cards(section, items) {
+function publishedDate(item, settings) {
+  return item.publishedAt ? '<time datetime="' + esc(item.publishedAt) + '">' +
+    esc(formatFor(settings).format(new Date(item.publishedAt))) + '</time>' : '';
+}
+
+function cards(section, items, settings) {
   return items.map(item => '<article><h2>' + link(detailPath(section, item), item.title || item.name)
-    + '</h2>' + seriesLink(item) + paragraph(item.summary || item.description) + '</article>').join('\n');
+    + '</h2>' + seriesLink(item) + (settings ? publishedDate(item, settings) : '')
+    + paragraph(item.summary || item.description) + '</article>').join('\n');
 }
 
 function article(item, section, settings) {
   const title = item.title || item.name;
-  const date = item.publishedAt ? '<time datetime="' + esc(item.publishedAt) + '">' +
-    esc(formatFor(settings).format(new Date(item.publishedAt))) + '</time>' : '';
+  const date = publishedDate(item, settings);
   const body = renderArticleMarkdown(item.bodyMarkdown || item.description || '', section === 'articles', title);
   const actions = [[actionUrl(item.repositoryUrl), '查看源码'], [actionUrl(item.demoUrl), '打开演示'],
     [actionUrl(item.entryUrl, true), '进入工具']].filter(([url]) => url).map(([url, label]) => link(url, label)).join(' ');
@@ -118,11 +126,13 @@ async function renderContent(url, settings, read, initial) {
     return result;
   };
   if (path === '/') {
-    const [recent, friends] = await Promise.all([first(inboxPath()),
-      first('/friend-links').catch(() => [])]);
+    const [recent, friends, tools] = await Promise.all([first(inboxPath()),
+      first('/friend-links').catch(() => []), first(homeToolsPath).catch(() => null)]);
     const links = friends.filter(friend => isFriendUrl(friend.url)).map(friend => link(friend.url, friend.name)).join(' · ');
     return { body: panel(seoSiteName(settings), paragraph(settings.site_description) +
-      cards('articles', recent.items) + link('/articles', '全部文章') + (links ? '<h2>友情链接</h2>' + links : '')) };
+      cards('articles', recent.items) + link('/articles', '全部文章') +
+      (tools?.items.length ? '<h2>工具口袋</h2>' + cards('tools', tools.items, settings) : '') +
+      (links ? '<h2>友情链接</h2>' + links : '')) };
   }
   if (path === '/reader' || path === '/tools/future-letter') return { body: '' };
   if (path === '/tools/focus') return { body: panel('番茄专注钟', '<p>设置专注时长、短休息和长休息，按自己的节奏开始计时。</p>') };
@@ -159,8 +169,8 @@ async function renderContent(url, settings, read, initial) {
     const last = Math.max(1, Math.ceil(data.total / size));
     if (page > last) missing();
     const nav = pager(page, last, n => pageUrl(section, params, { page: n }));
-    return { body: panel(sections[section].title, (section === 'tools' ? link('/tools/focus', '番茄专注钟') : '') +
-      (series ? seriesNav(series, params) : '') + cards(section, data.items) + nav) };
+    return { body: panel(sections[section].title, (series ? seriesNav(series, params) : '') +
+      cards(section, data.items, settings) + nav) };
   }
   const slug = path === '/about' ? 'about' : path.split('/').at(-1);
   if (slug.length > 160 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) missing();

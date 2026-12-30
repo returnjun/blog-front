@@ -1,8 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { articleMetadata, articlePath, pageHead, scriptJson, seoSiteName } from '../public/seo-meta.js';
+import { toolDestination } from '../public/pocket.js';
 
 const address = route => new URL(route, 'https://blog.example.test');
+
+test('工具列表与首页仅对两个准确的应用入口直达，改网址标识不影响直达，其他入口先看详情', () => {
+  for (const [entryUrl, name] of [['/tools/focus', 'pocket-focus'], ['/tools/future-letter', 'pocket-future']]) {
+    const route = toolDestination({ entryUrl, slug: 'renamed' });
+    assert.equal(route.path, entryUrl);
+    assert.equal(route.className, name);
+    assert.match(route.picture.src, /^\/assets\/pocket-.+\.svg$/);
+  }
+  for (const entryUrl of ['/tools/focus/', '/tools/focus?mode=work', '/tools/other', 'https://example.com/tools/focus', null]) {
+    const route = toolDestination({ entryUrl, slug: 'focus' });
+    assert.equal(route.path, '/catalog/tools/focus');
+    assert.equal(route.picture, null);
+  }
+});
 
 test('自动摘要优先使用手写摘要，回退到去除代码块和图片的正文，截断不破坏 Unicode', () => {
   const bodyMarkdown = '# 标题\n~~~java\nreturn 42;\n~~~\n![图](photo.jpg)\n读[原文](/about)。';

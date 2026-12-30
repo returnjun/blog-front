@@ -4,6 +4,7 @@
 .sc-list { padding: clamp(18px, 3vw, 35px); }
 .sc-heading, .sc-heading-name, .sc-editor-head, .sc-actions, .sc-pager, .sc-list-tabs, .sc-row, .sc-row-meta, .sc-media-row, .sc-edit-tabs { display: flex; align-items: center; gap: 10px; }
 .sc-heading, .sc-editor-head, .sc-row, .sc-media-row { justify-content: space-between; }
+.sc-list .sc-heading { flex-wrap: wrap; }
 .sc-heading h1, .sc-editor h1, .sc-heading h2, .sc-empty h2, .sc-row h2, .sc-properties h2, .sc-conflict h2 { margin: 0; color: var(--ink); }
 .sc-heading h1, .sc-editor h1 { font-size: clamp(25px, 3vw, 36px); line-height: 1.25; font-weight: 850; letter-spacing: -.045em; }
 .sc-heading-name > .sc-icon { width: 41px; height: 41px; padding: 9px; border-radius: 11px; background: var(--st-tint); color: var(--green); }
@@ -51,6 +52,7 @@
 .sc-empty h2 { font-size: 1rem; font-weight: 650; }
 .sc-pager { justify-content: center; margin-top: 18px; font-size: .86rem; color: var(--quiet); }
 .sc-editor-head { flex-wrap: wrap; margin: 3px 0 18px; }
+.sc-editor-head.st-panel { padding: 14px clamp(16px, 2.3vw, 28px); }
 .sc-back { display: inline-block; margin-bottom: 8px; font-size: .84rem; color: var(--green); }
 .sc-saved-state { margin: 0; font-size: .83rem; color: var(--quiet); }
 .sc-editor-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(235px, 1fr); align-items: start; gap: 17px; }

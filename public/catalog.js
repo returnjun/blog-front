@@ -5,7 +5,7 @@ import {
   sections, articleTypes, stages, node, icon, link, pageUrl, articleSeries, seriesChoices, crumb,
   itemTitle, media, itemMeta, tags
 } from './catalog-elements.js';
-import { pocketTools, resourcePictures } from './pocket.js';
+import { toolDestination } from './pocket.js';
 import { trackPublicPage } from './analytics.js';
 import { mountReadingTools } from './article-reading-tools.js';
 
@@ -134,19 +134,19 @@ function retryButton(navigate) {
   return retry;
 }
 
-function itemCard(item, section, dateFormat, { builtin = false, preview } = {}) {
+function itemCard(item, section, dateFormat, preview) {
   const card = node('article', 'cat-card');
-  const path = builtin ? item.path :
-    (section === 'tools' ? '/catalog/tools/' : '/' + section + '/') + encodeURIComponent(item.slug);
+  const tool = section === 'tools' ? toolDestination(item) : null;
+  const path = tool?.path ?? '/' + section + '/' + encodeURIComponent(item.slug);
   const copy = node('div', 'cat-card-copy');
   const meta = itemMeta(item, dateFormat, { shortSeries: true });
   if (section === 'projects') {
     const stack = tags(item, section);
     if (stack.childElementCount) meta.append(stack);
   }
-  if (section === 'tools') {
-    const label = builtin ? '在线工具' : item.entryUrl?.startsWith('/articles/') ? '站内资料' : '实用工具';
-    meta.append(node('span', 'cat-type', label));
+  if (tool) {
+    const label = tool.className ? '在线工具' : item.entryUrl?.startsWith('/articles/') ? '站内资料' : '实用工具';
+    meta.prepend(node('span', 'cat-type', label));
   }
   if (meta.childElementCount) copy.append(meta);
   const h2 = node('h2');
@@ -156,17 +156,13 @@ function itemCard(item, section, dateFormat, { builtin = false, preview } = {}) 
     const parts = itemTitle(item).match(/^(.+?)｜(.+)$/u);
     if (parts) title.replaceChildren(parts[1], node('span', 'cat-divider', '｜'), node('span', 'cat-subtitle', parts[2]));
   }
-  if (builtin) title.classList.add(item.className);
+  if (tool?.className) title.classList.add(tool.className);
   h2.append(title);
   copy.append(h2);
   const summary = item.summary || item.description;
   if (summary) copy.append(node('p', 'cat-summary', summary));
   card.append(copy);
-  if (section === 'tools') {
-    const src = builtin ? item.picture : resourcePictures.get(item.entryUrl);
-    if (src) preview = { src, alt: '' };
-  }
-  const thumbnail = media(item, 'cat-thumb', preview);
+  const thumbnail = media(item, 'cat-thumb', tool?.picture || preview);
   if (thumbnail) card.append(thumbnail);
   return card;
 }
@@ -208,11 +204,6 @@ async function list(view, section, url, settings, signal, navigate) {
   const loading = view.querySelector('.cat-loading');
   const entries = node('div', 'cat-list');
   const dateFormat = indexDateFormat(settings);
-  const builtins = section === 'tools' ? pocketTools : [];
-  // 内置工具只在首页出现，不占用接口分页名额。接口暂时不可用时仍可直接打开。
-  if (page === 1) {
-    for (const item of builtins) entries.append(itemCard(item, section, dateFormat, { builtin: true }));
-  }
   loading.before(filters(section, params, navigate, signal, settings), entries);
   let result;
   try {
@@ -232,19 +223,19 @@ async function list(view, section, url, settings, signal, navigate) {
   loading.remove();
   const name = sections[section].name;
   const unit = section === 'articles' ? '篇' : '项';
-  view.querySelector('.cat-count').textContent = '共 ' + (total + builtins.length) + ' ' + unit + name;
+  view.querySelector('.cat-count').textContent = '共 ' + total + ' ' + unit + name;
   const last = Math.max(1, Math.ceil(total / size));
   applyPageHead(settings, null, page > last ? 404 : 200);
   if (items.length) {
     for (const item of items) {
       const preview = !item.coverMediaId && firstLocalImage?.(item.bodyMarkdown);
-      entries.append(itemCard(item, section, dateFormat, { preview }));
+      entries.append(itemCard(item, section, dateFormat, preview));
     }
   } else if (page > last) {
     view.append(statusPanel('这一页没有内容', '', link('返回第一页', pageUrl(section, params), 'cat-button')));
   } else if (sections[section].fields.some(field => params.get(field))) {
     view.append(statusPanel('没有找到匹配的' + name, '可以调整上方筛选条件，或查看全部' + name + '。', link('查看全部' + name, '/' + section, 'cat-button')));
-  } else if (section !== 'tools') {
+  } else {
     view.append(statusPanel('暂无公开' + name, null, link('回到首页', '/', 'cat-button'), sections[section].mark));
   }
   if (last > 1 && page <= last) view.append(pager(section, params, page, last));

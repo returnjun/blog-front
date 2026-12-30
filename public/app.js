@@ -4,7 +4,7 @@ import { applyPageHead } from './seo-meta.js';
 import { articleSeries, articleTypes, formatFor, inboxPath, media } from './catalog-elements.js';
 import { trackPublicPage } from './analytics.js';
 import { mountFocusIndicator, renderFocusClock } from './focus-clock.js';
-import { homePocket } from './pocket.js';
+import { mountHomePocket } from './pocket.js';
 import { mountTimeTrain } from './time-train.js';
 import { mountStampAlbum } from './stamp-album.js';
 import { mountSiteHeader } from './site-header.js';
@@ -161,7 +161,7 @@ async function renderRoute(signal) {
     main.replaceChildren(document.querySelector('#home-template').content.cloneNode(true));
     mountHomeActions(main.querySelector('.home'), signal);
     mountSkyWindow(main.querySelector('.sky-open'), main.querySelector('.sky-window'));
-    main.querySelector('.home-pocket').append(homePocket());
+    mountHomePocket(main.querySelector('.home-pocket'), api, signal);
     const { mountPublicActivity, mountAlbumPreview, mountFriendLinks } = await import('./postcards.js');
     if (signal.aborted) return;
     mountPublicActivity(main.querySelector('.public-activity'), signal);
